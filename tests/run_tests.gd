@@ -12,6 +12,7 @@ const TEST_METHOD_PREFIX := "test_"
 const FILTER_ARG_PREFIX := "--filter="
 
 var _filter := ""
+var _full_run := false
 var _passed := 0
 var _failed := 0
 
@@ -23,6 +24,7 @@ func _initialize() -> void:
 		print("Filter: (none)")
 	else:
 		print("Filter: %s" % _filter)
+	print("Full run (deep perft): %s" % ("yes" if _full_run else "no"))
 	print("--------------------------------------------------")
 	var files := _collect_test_files()
 	if files.is_empty():
@@ -50,6 +52,8 @@ func _parse_user_args() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with(FILTER_ARG_PREFIX):
 			_filter = arg.substr(FILTER_ARG_PREFIX.length())
+		elif arg == "--full":
+			_full_run = true
 		else:
 			push_warning("Unknown test argument ignored: %s" % arg)
 
@@ -83,6 +87,9 @@ func _run_test_file(file_path: String) -> void:
 		print("[FAIL] %s (cannot instantiate)" % file_path)
 		_failed += 1
 		return
+	# Тесты, объявившие поле full_run, получают флаг полного прогона.
+	if instance.get("full_run") != null:
+		instance.full_run = _full_run
 	var file_name: String = file_path.get_file()
 	var methods := _collect_test_methods(instance)
 	if methods.is_empty():

@@ -30,6 +30,19 @@ const CASTLE_BLACK_QUEEN := 8
 const CASTLE_NONE := 0
 const CASTLE_ALL := 15
 
+## Статус стадии (13.3: status: int; ничьи = BLACK_WON с причиной).
+const STATUS_ONGOING := 0
+const STATUS_WHITE_WON := 1
+const STATUS_BLACK_WON := 2
+
+## Причины окончания стадии (13.3: end_reason: StringName).
+const END_REASON_NONE := &""
+const END_REASON_CHECKMATE := &"checkmate"
+const END_REASON_STALEMATE := &"stalemate"
+const END_REASON_REPETITION := &"repetition"
+const END_REASON_MOVE_LIMIT := &"move_limit"
+
+
 
 ## Код клетки по файлу (0 = a … 7 = h) и горизонтали (0 = ряд 1 … 7 = ряд 8):
 ## square(0, 0) = a1 = 0, square(7, 7) = h8 = 63.
