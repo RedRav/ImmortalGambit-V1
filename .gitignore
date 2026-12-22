@@ -1,0 +1,11 @@
+# Godot 4
+.godot/
+.mono/
+
+# Сборки и временные файлы
+build/
+export/
+*.tmp
+*.log
+data_*/
+*.corrupt.*.json
