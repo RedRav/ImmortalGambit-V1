@@ -1,0 +1,35 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] key=value
+
+config_version=5
+
+[application]
+
+config/name="Immortal Gambit"
+run/main_scene="res://scenes/boot.tscn"
+config/features=PackedStringArray("4.8")
+
+[autoload]
+
+App="*res://autoload/App.gd"
+Settings="*res://autoload/Settings.gd"
+ContentDB="*res://autoload/ContentDB.gd"
+AudioService="*res://autoload/AudioService.gd"
+SaveService="*res://autoload/SaveService.gd"
+ProfileService="*res://autoload/ProfileService.gd"
+EventBus="*res://autoload/EventBus.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0

@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="Boot" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Title" type="Label" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+text = "Гамбит Бессмертных"
+horizontal_alignment = 1
+vertical_alignment = 1
