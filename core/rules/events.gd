@@ -5,8 +5,10 @@
 # Ядро не вызывает звук/анимацию напрямую — сцену читает BattleController.
 # M1: MoveApplied, PieceCaptured, Check, Castled, Promoted, EnPassant,
 #     StageWon, Stalemate, RepetitionDraw, MoveLimitReached.
-# M2–M3 добавят: XpGained, LevelUp, DraftOpened, PhoenixArmed, PhoenixReturned,
-#     LastStandTriggered, BossPhaseChanged.
+# M2: SpecialMove (любой спецход способностью), SwapApplied (обмен местами),
+#     PhoenixArmed (ферзь взят, возврат запланирован), PhoenixReturned (ферзь
+#     вернулся на первую горизонталь), LastStandTriggered (сняты атакующие).
+# M3 добавит: XpGained, LevelUp, DraftOpened, BossPhaseChanged.
 class_name GameEvents
 extends RefCounted
 
@@ -20,3 +22,8 @@ const STAGE_WON := &"StageWon"
 const STALEMATE := &"Stalemate"
 const REPETITION_DRAW := &"RepetitionDraw"
 const MOVE_LIMIT_REACHED := &"MoveLimitReached"
+const SPECIAL_MOVE := &"SpecialMove"
+const SWAP_APPLIED := &"SwapApplied"
+const PHOENIX_ARMED := &"PhoenixArmed"
+const PHOENIX_RETURNED := &"PhoenixReturned"
+const LAST_STAND_TRIGGERED := &"LastStandTriggered"

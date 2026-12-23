@@ -1,9 +1,11 @@
 # core/rules/attack_map.gd
 # Карта атак (SPECIFICATION.md, 13.4): is_square_attacked по ПСЕВДО-атакам всех
 # фигур by_color, без проверки собственного короля атакующей стороны.
-# Иммунитеты (M2: rook_knight_bane, knight_phantom) атаку клетки НЕ убирают —
+# M2: учитываются ДОП. атаки способностей (AbilitySystem.get_extra_attacks;
+# гейт pieces_with_abilities — O(1) без способностей, perft не замедляется).
+# Иммунитеты (rook_knight_bane, knight_phantom) атаку клетки НЕ убирают —
 # они запрещают только взятие конкретной фигуры при генерации ходов.
-# В M1 способности пусты; хук _ability_attacks — заготовка M2.
+#_attacking_pieces (piece-centric) нужен «Последнему рубежу» (снятие атакующих).
 class_name AttackMap
 extends RefCounted
 
@@ -24,7 +26,8 @@ static func _ensure_patterns() -> void:
 	_diagonal = Pattern.bishop().offsets
 
 
-## Атакуется ли клетка фигурами цвета by_color (пешки/кони/король/слайдеры).
+## Атакуется ли клетка фигурами цвета by_color (пешки/кони/король/слайдеры
+## + активные доп. атаки способностей).
 static func is_square_attacked(state: GameState, square: int, by_color: int) -> bool:
 	if square < 0 or square >= C.BOARD_SIZE:
 		return false
@@ -69,9 +72,88 @@ static func is_square_attacked(state: GameState, square: int, by_color: int) -> 
 	for e in _diagonal:
 		if _ray_attacked(state, square, f, r, Pattern.df_of(e), Pattern.dr_of(e), by_color, [C.TYPE_BISHOP, C.TYPE_QUEEN]):
 			return true
-	# TODO(M2): дополнительные атаки способностей (AbilitySystem.get_extra_attacks,
-	# например pawn_bayonet добавляет клетку прямо перед пешкой). Иммунитеты
-	# атаку клетки не убирают (13.4).
+	# M2: доп. атаки способностей (pawn_bayonet, king_double_step и т.п.);
+	# учитываются только АКТИВНЫЕ шаблоны с оставшимся использованием
+	# (гейт внутри AbilitySystem.is_available). Иммунитеты атаку НЕ убирают.
+	if state.pieces_with_abilities > 0:
+		for uid in state.pieces:
+			var piece: PieceState = state.pieces[uid]
+			if not piece.alive or piece.color != by_color or piece.abilities.is_empty():
+				continue
+			var extra: Array[int] = AbilitySystem.get_extra_attacks(state, piece)
+			if extra.has(square):
+				return true
+	return false
+
+
+## Все ЖИВЫЕ фигуры цвета by_color, атакующие клетку (piece-centric; для
+## «Последнего рубежа»). Семантика совпадает с is_square_attacked (включая
+## доп. атаки способностей), но возвращает uid атакующих. Редкий путь —
+## реализован отдельно от оптимизированного is_square_attacked.
+static func attacking_pieces(state: GameState, square: int, by_color: int) -> Array[int]:
+	var result: Array[int] = []
+	if square < 0 or square >= C.BOARD_SIZE:
+		return result
+	_ensure_patterns()
+	for uid in state.pieces:
+		var piece: PieceState = state.pieces[uid]
+		if not piece.alive or piece.color != by_color or piece.square == -1:
+			continue
+		if state.board[piece.square] != uid:
+			continue  # фигура не на доске
+		if _piece_attacks(state, piece, square):
+			result.append(uid)
+	return result
+
+
+## Атакует ли конкретная фигура клетку (базовые шаблоны типа + доп. атаки).
+static func _piece_attacks(state: GameState, piece: PieceState, square: int) -> bool:
+	var f := C.file_of(square)
+	var r := C.rank_of(square)
+	var pf := C.file_of(piece.square)
+	var pr := C.rank_of(piece.square)
+	var df := f - pf
+	var dr := r - pr
+	match piece.type:
+		C.TYPE_PAWN:
+			var forward := 1 if piece.color == C.WHITE else -1
+			if dr == forward and absi(df) == 1:
+				return true
+		C.TYPE_KNIGHT:
+			if (absi(df) == 2 and absi(dr) == 1) or (absi(df) == 1 and absi(dr) == 2):
+				return true
+		C.TYPE_KING:
+			if absi(df) <= 1 and absi(dr) <= 1 and (df != 0 or dr != 0):
+				return true
+		C.TYPE_ROOK, C.TYPE_BISHOP, C.TYPE_QUEEN:
+			if df == 0 and dr == 0:
+				return false
+			var is_orth := df == 0 or dr == 0
+			var is_diag := absi(df) == absi(dr)
+			var aligned := false
+			if piece.type == C.TYPE_ROOK or piece.type == C.TYPE_QUEEN:
+				aligned = aligned or is_orth
+			if piece.type == C.TYPE_BISHOP or piece.type == C.TYPE_QUEEN:
+				aligned = aligned or is_diag
+			if not aligned:
+				return false
+			var sdf := signi(df)
+			var sdr := signi(dr)
+			var cf := pf + sdf
+			var cr := pr + sdr
+			while cf != f or cr != r:
+				if state.board[(cr << 3) | cf] != -1:
+					return false
+				cf += sdf
+				cr += sdr
+			return true
+		_:
+			return false
+	# Доп. атаки способностей (активные — с учётом остатка использований).
+	if state.pieces_with_abilities > 0 and not piece.abilities.is_empty():
+		var extra: Array[int] = AbilitySystem.get_extra_attacks(state, piece)
+		if extra.has(square):
+			return true
 	return false
 
 

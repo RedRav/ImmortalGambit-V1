@@ -1,15 +1,10 @@
 # core/rules/move_generator.gd
 # Генерация псевдо-ходов (SPECIFICATION.md, 13.4 п.1): базовые шаблоны типов
-# фигур + рокировка (отдельная проверка) + взятие на проходе + превращения.
+# фигур + рокировка (отдельная проверка) + взятие на проходе + превращения
+# + вклады способностей (AbilitySystem.get_move_contributions).
 # Фильтрация легальности и сортировка — в rules.gd (избегает циклических
-# зависимостей: move_generator -> attack_map/pattern/game_state, обратных нет).
-#
-# ЗАГОТОВКИ M2 (AbilitySystem):
-#   - _ability_moves(state, piece, out): шаблоны способностей (slider с
-#     ignore_blockers, leaper, swap, reform) — добавляются, если
-#     usage[uid][ability_id] > 0 (или глобальный счётчик стороны для reform);
-#   - _passes_immunity(state, move): фильтр иммунитетов (rook_knight_bane,
-#     knight_phantom) — вызывает rules.gd перед apply.
+# зависимостей: move_generator -> ability_system/attack_map/pattern/game_state,
+# обратных нет).
 class_name MoveGenerator
 extends RefCounted
 
@@ -50,7 +45,9 @@ static func generate_pseudo_moves(state: GameState) -> Array[Move]:
 						_slider_moves(state, piece, pattern, moves)
 				if piece.type == C.TYPE_KING:
 					_castle_moves(state, piece, moves)
-		# TODO(M2): _ability_moves(state, piece, moves) — шаблоны способностей.
+		# O(1)-гейт: без способностей (perft/базовые стадии) скана нет вовсе.
+		if state.pieces_with_abilities > 0:
+			_ability_moves(state, piece, moves)
 	return moves
 
 
@@ -63,7 +60,7 @@ static func _make_move(piece: PieceState, to: int, ability_id: StringName = &"")
 	return move
 
 
-static func _leaper_moves(state: GameState, piece: PieceState, pattern: Pattern, out: Array[Move]) -> void:
+static func _leaper_moves(state: GameState, piece: PieceState, pattern: Pattern, out: Array[Move], ability_id: StringName = &"") -> void:
 	var f := C.file_of(piece.square)
 	var r := C.rank_of(piece.square)
 	for e in pattern.offsets:
@@ -74,20 +71,20 @@ static func _leaper_moves(state: GameState, piece: PieceState, pattern: Pattern,
 		var target := (tr << 3) | tf
 		var target_uid: int = state.board[target]
 		if target_uid == -1:
-			if pattern.targets_empty_only or pattern.can_capture:
-				out.append(_make_move(piece, target))
+			if pattern.can_move:
+				out.append(_make_move(piece, target, ability_id))
 		else:
 			var target_piece: PieceState = state.pieces[target_uid]
 			if target_piece.color == piece.color:
 				continue
 			if not pattern.can_capture:
 				continue
-			var move := _make_move(piece, target)
+			var move := _make_move(piece, target, ability_id)
 			move.flags["capture"] = true
 			out.append(move)
 
 
-static func _slider_moves(state: GameState, piece: PieceState, pattern: Pattern, out: Array[Move]) -> void:
+static func _slider_moves(state: GameState, piece: PieceState, pattern: Pattern, out: Array[Move], ability_id: StringName = &"") -> void:
 	var f := C.file_of(piece.square)
 	var r := C.rank_of(piece.square)
 	for e in pattern.offsets:
@@ -105,20 +102,21 @@ static func _slider_moves(state: GameState, piece: PieceState, pattern: Pattern,
 			var target := (cr << 3) | cf
 			var target_uid: int = state.board[target]
 			if target_uid == -1:
-				if not pattern.targets_empty_only:
-					out.append(_make_move(piece, target))
+				if pattern.can_move:
+					out.append(_make_move(piece, target, ability_id))
+			elif pattern.ignore_blockers:
+				# rook_ghost_step: проходит сквозь ЛЮБЫЕ фигуры (взятия нет).
+				pass
 			else:
-				var target_piece: PieceState = state.pieces[target_uid]
-				if target_piece.color != piece.color and pattern.can_capture:
-					var move := _make_move(piece, target)
-					move.flags["capture"] = true
-					out.append(move)
+				if pattern.can_capture:
+					var target_piece: PieceState = state.pieces[target_uid]
+					if target_piece.color != piece.color:
+						var move := _make_move(piece, target, ability_id)
+						move.flags["capture"] = true
+						out.append(move)
 				break
 			if pattern.max_range > 0 and step >= pattern.max_range:
 				break
-			# TODO(M2): pattern.ignore_blockers — продолжать обход сквозь фигуры.
-			if pattern.ignore_blockers:
-				continue
 
 
 static func _pawn_moves(state: GameState, piece: PieceState, out: Array[Move]) -> void:
@@ -161,9 +159,14 @@ static func _pawn_moves(state: GameState, piece: PieceState, out: Array[Move]) -
 				capture.flags["capture"] = true
 				out.append(capture)
 		elif target == state.ep_square:
-			# Взятие на проходе: на клетке-приземлении двойного хода должна стоять
-			# вражеская пешка (защита от FEN-ов «осиротевшего» ep-клетка).
-			var landing := target + 8 if C.rank_of(target) == 2 else target - 8
+			# Взятие на проходе: на клетке-приземлении двойного хода/марша должна
+			# стоять вражеская пешка (защита от FEN-ов «осиротевшего» ep-клетка).
+			# Маршед стоит за ep-клеткой со стороны ходившей пешки: чёрные берут
+			# белого маршеда на target+8, белые — чёрного на target-8 (M2: ep-клетка
+			# после pawn_forced_march может быть на любой горизонтали 1–6).
+			var landing := target + 8 if piece.color == C.BLACK else target - 8
+			if landing < 0 or landing >= C.BOARD_SIZE:
+				continue
 			var landing_uid: int = state.board[landing]
 			if landing_uid == -1:
 				continue
@@ -184,6 +187,140 @@ static func _promotion_moves(state: GameState, piece: PieceState, target: int, o
 		if is_capture:
 			move.flags["capture"] = true
 		out.append(move)
+
+
+## Вклады способностей (13.4 п.1): шаблоны AbilitySystem раскрываются в ходы.
+## Вызывается только при pieces_with_abilities > 0 (гейт в generate_pseudo_moves).
+static func _ability_moves(state: GameState, piece: PieceState, out: Array[Move]) -> void:
+	for contribution: MoveContribution in AbilitySystem.get_move_contributions(state, piece):
+		match contribution.kind:
+			MoveContribution.Kind.LEAPER:
+				_leaper_moves(state, piece, contribution.pattern, out, contribution.ability_id)
+			MoveContribution.Kind.SLIDER:
+				_slider_moves(state, piece, contribution.pattern, out, contribution.ability_id)
+			MoveContribution.Kind.SWAP:
+				_swap_moves(state, piece, contribution, out)
+			MoveContribution.Kind.PAWN_STEP:
+				_pawn_step_moves(state, piece, contribution, out)
+
+
+## Обмены местами (4.4: не взятия, не дают XP, не атакуют клетки).
+## swap_mode: any (любая своя, кроме короля) / any_incl_king (любая своя) /
+## line (своя на той же вертикали/горизонтали, путь свободен) /
+## knight (своя на клетке хода коня).
+static func _swap_moves(state: GameState, piece: PieceState, contribution: MoveContribution, out: Array[Move]) -> void:
+	var f := C.file_of(piece.square)
+	var r := C.rank_of(piece.square)
+	for sq in range(C.BOARD_SIZE):
+		var target_uid: int = state.board[sq]
+		if target_uid == -1 or sq == piece.square:
+			continue
+		var target: PieceState = state.pieces[target_uid]
+		if target.color != piece.color or not target.alive:
+			continue
+		match StringName(contribution.swap_mode):
+			&"any":
+				if target.type == C.TYPE_KING:
+					continue
+			&"any_incl_king":
+				pass
+			&"line":
+				if C.file_of(sq) != f and C.rank_of(sq) != r:
+					continue
+				if contribution.swap_path_free and not _path_free(state, piece.square, sq):
+					continue
+			&"knight":
+				var df := absi(C.file_of(sq) - f)
+				var dr := absi(C.rank_of(sq) - r)
+				if not ((df == 2 and dr == 1) or (df == 1 and dr == 2)):
+					continue
+		var move := _make_move(piece, sq, contribution.ability_id)
+		move.flags["swap"] = true
+		move.flags["swap_target_uid"] = target_uid
+		out.append(move)
+
+
+## Все промежуточные клетки между двумя клетками на одной линии пусты.
+static func _path_free(state: GameState, from_sq: int, to_sq: int) -> bool:
+	var f1 := C.file_of(from_sq)
+	var r1 := C.rank_of(from_sq)
+	var f2 := C.file_of(to_sq)
+	var r2 := C.rank_of(to_sq)
+	var df := signi(f2 - f1)
+	var dr := signi(r2 - r1)
+	var cf := f1 + df
+	var cr := r1 + dr
+	while cf != f2 or cr != r2:
+		if state.board[(cr << 3) | cf] != -1:
+			return false
+		cf += df
+		cr += dr
+	return true
+
+
+## Пешечные вклады способностей: march (2 вперёд), forward (штык), side (reform).
+static func _pawn_step_moves(state: GameState, piece: PieceState, contribution: MoveContribution, out: Array[Move]) -> void:
+	var is_white := piece.color == C.WHITE
+	var dir := Pattern.PAWN_FORWARD_WHITE if is_white else Pattern.PAWN_FORWARD_BLACK
+	var promo_rank := Pattern.PAWN_PROMOTION_RANK_WHITE if is_white else Pattern.PAWN_PROMOTION_RANK_BLACK
+	var f := C.file_of(piece.square)
+	match StringName(contribution.pawn_mode):
+		&"march":
+			# Форсированный марш: 2 вперёд с ЛЮБОЙ горизонтали, обе клетки пусты,
+			# за доску нельзя; ставит double_step (ep); превращение возможно.
+			var mid := piece.square + dir
+			var to := piece.square + dir * 2
+			if mid < 0 or mid >= C.BOARD_SIZE or to < 0 or to >= C.BOARD_SIZE:
+				return
+			if state.board[mid] != -1 or state.board[to] != -1:
+				return
+			if C.rank_of(to) == promo_rank:
+				for type in [C.TYPE_QUEEN, C.TYPE_ROOK, C.TYPE_BISHOP, C.TYPE_KNIGHT]:
+					var promo := _make_move(piece, to, contribution.ability_id)
+					promo.promotion = type
+					promo.flags["promotion"] = true
+					promo.flags["double_step"] = true
+					out.append(promo)
+			else:
+				var march := _make_move(piece, to, contribution.ability_id)
+				march.flags["double_step"] = true
+				out.append(march)
+		&"forward":
+			# Штык: взятие прямо вперёд (свою фигуру — нельзя; иммунитеты
+			# фильтруются в rules.gd перед применением).
+			var to := piece.square + dir
+			if to < 0 or to >= C.BOARD_SIZE:
+				return
+			var to_uid: int = state.board[to]
+			if to_uid == -1:
+				return
+			var target: PieceState = state.pieces[to_uid]
+			if target.color == piece.color:
+				return
+			if C.rank_of(to) == promo_rank:
+				for type in [C.TYPE_QUEEN, C.TYPE_ROOK, C.TYPE_BISHOP, C.TYPE_KNIGHT]:
+					var promo := _make_move(piece, to, contribution.ability_id)
+					promo.promotion = type
+					promo.flags["promotion"] = true
+					promo.flags["capture"] = true
+					out.append(promo)
+			else:
+				var bayonet := _make_move(piece, to, contribution.ability_id)
+				bayonet.flags["capture"] = true
+				out.append(bayonet)
+		&"side":
+			# Перестроение: 1 влево/вправо/назад на ПУСТУЮ (только ход; per_side).
+			var targets: Array[int] = []
+			if f >= 1:
+				targets.append(piece.square - 1)
+			if f <= 6:
+				targets.append(piece.square + 1)
+			var back := piece.square - dir
+			if back >= 0 and back < C.BOARD_SIZE:
+				targets.append(back)
+			for to in targets:
+				if state.board[to] == -1:
+					out.append(_make_move(piece, to, contribution.ability_id))
 
 
 ## Рокировка (4.1): право; король и ладья на исходных клетках; между ними пусто;

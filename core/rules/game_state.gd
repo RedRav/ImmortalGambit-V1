@@ -42,6 +42,14 @@ var side_usage: Dictionary = {}
 var pending_drafts: Array = []
 ## Белый ферзь взят и должен вернуться в начале следующего хода белых (M2).
 var phoenix_pending: bool = false
+## uid белого ферзя, ожидающего возврата «Фениксом» (-1 — нет ожидания).
+## Сериализуется и клонируется; в signature НЕ входит (флаг phoenix_pending
+## между ходами не сохраняется: возврат выполняется в п.8 того же apply_move).
+var phoenix_queen_uid: int = -1
+## Счётчик фигур со НЕПУСТЫМ списком способностей (включая мёртвых): O(1)-гейт
+## скана способностей в AttackMap/MoveGenerator (защита perft-производства).
+## Пересчитывается recount_pieces_with_abilities() после любых выдач/превращений.
+var pieces_with_abilities: int = 0
 var stage_index: int = 0
 ## Constants.STATUS_*; ничьи = STATUS_BLACK_WON с причиной (13.3).
 var status: int = 0
@@ -256,7 +264,7 @@ func to_fen() -> String:
 ## права рокировки, ep-клетка ТОЛЬКО если взятие на проходе реально возможно
 ## (пешка стороны хода может взять, и взятая пешка на месте), остатки использований
 ## одноразовых способностей (фигуры и сторона) и способности героев.
-## В M1 способности пусты; структура уже учитывает их (M2/M3 не изменят формат).
+## Формат не менялся с M1; в M2 способности/остатки реально заполняются.
 func position_signature() -> String:
 	var placement := ""
 	for sq in range(64):
@@ -307,27 +315,36 @@ func _is_ep_capture_possible() -> bool:
 	if ep_square == -1:
 		return false
 	var ep_rank := C.rank_of(ep_square)
-	# Белым ep-клетка на горизонтали 6 (индекс 5) — после хода чёрных; иначе наоборот.
-	var capturer := 1 if ep_rank == 2 else 0
-	var pawn_rank := ep_rank + 1 if capturer == 1 else ep_rank - 1
-	var landing := ep_square + 8 if ep_rank == 2 else ep_square - 8
-	var landing_uid: int = board[landing]
-	if landing_uid == -1:
-		return false
-	var landing_piece: PieceState = pieces[landing_uid]
-	if landing_piece.type != &"pawn" or landing_piece.color == capturer:
-		return false
-	for delta: int in [-1, 1]:
-		var file := C.file_of(ep_square) + delta
-		if file < 0 or file > 7:
+	# Взятая пешка-«маршед» стоит за ep-клеткой со стороны ходившей пешки:
+	# после хода БЕЛЫХ (двойной ход/марш) её берут чёрные (маршед на ep+8, чёрная
+	# пешка с горизонтали ep_rank+1); после хода ЧЁРНЫХ — белые (маршед на ep-8,
+	# пешка с горизонтали ep_rank-1). M2: ep-клетка может быть на любой горизонтали
+	# 1–6 (pawn_forced_march), поэтому проверяем оба варианта взятия; цвет маршеда
+	# отсекает лишние ветки (своей пешкой не берут).
+	for capturer: int in [C.BLACK, C.WHITE]:
+		var landing := ep_square + 8 if capturer == C.BLACK else ep_square - 8
+		var landing_rank := C.rank_of(landing) if landing >= 0 and landing < C.BOARD_SIZE else -1
+		if landing_rank < 0 or landing_rank > 7:
 			continue
-		var pawn_sq := (pawn_rank << 3) | file
-		var pawn_uid: int = board[pawn_sq]
-		if pawn_uid == -1:
+		var landing_uid: int = board[landing]
+		if landing_uid == -1:
 			continue
-		var pawn: PieceState = pieces[pawn_uid]
-		if pawn.type == &"pawn" and pawn.color == capturer:
-			return true
+		var landing_piece: PieceState = pieces[landing_uid]
+		if landing_piece.type != &"pawn" or landing_piece.color == capturer or not landing_piece.alive:
+			continue
+		var pawn_rank := ep_rank + 1 if capturer == C.BLACK else ep_rank - 1
+		if pawn_rank < 0 or pawn_rank > 7:
+			continue
+		for delta: int in [-1, 1]:
+			var file := C.file_of(ep_square) + delta
+			if file < 0 or file > 7:
+				continue
+			var pawn_uid: int = board[(pawn_rank << 3) | file]
+			if pawn_uid == -1:
+				continue
+			var pawn: PieceState = pieces[pawn_uid]
+			if pawn.type == &"pawn" and pawn.color == capturer and pawn.alive:
+				return true
 	return false
 
 
@@ -359,6 +376,8 @@ func clone() -> GameState:
 	copy.side_usage = side_usage.duplicate(true)
 	copy.pending_drafts = pending_drafts.duplicate(true)
 	copy.phoenix_pending = phoenix_pending
+	copy.phoenix_queen_uid = phoenix_queen_uid
+	copy.pieces_with_abilities = pieces_with_abilities
 	copy.stage_index = stage_index
 	copy.status = status
 	copy.winner = winner
@@ -424,6 +443,7 @@ func to_dict() -> Dictionary:
 		"side_usage": side_usage_out,
 		"pending_drafts": pending_drafts.duplicate(true),
 		"phoenix_pending": phoenix_pending,
+		"phoenix_queen_uid": phoenix_queen_uid,
 		"stage_index": stage_index,
 		"status": status,
 		"winner": winner,
@@ -479,6 +499,9 @@ static func from_dict(data: Dictionary) -> GameState:
 		state.side_usage[int(color_str)] = counters
 	state.pending_drafts = (data.get("pending_drafts", []) as Array).duplicate(true)
 	state.phoenix_pending = bool(data.get("phoenix_pending", false))
+	state.phoenix_queen_uid = int(data.get("phoenix_queen_uid", -1))
+	# Гейт скана способностей пересчитывается из загруженных фигур.
+	state.recount_pieces_with_abilities()
 	state.stage_index = int(data.get("stage_index", 0))
 	state.status = int(data.get("status", 0))
 	state.winner = int(data.get("winner", -1))
@@ -506,3 +529,77 @@ func get_king_square(color: int) -> int:
 		if piece.type == &"king" and piece.color == color:
 			return sq
 	return -1
+
+
+## Пересчитать pieces_with_abilities (гейт скана способностей; 13.3).
+## Вызывать после ЛЮБЫХ изменений abilities фигур (выдачи, превращения,
+## from_dict). Мёртвые фигуры учитываются (overcount допустим: гейт лишь
+## включает скан; недоучёт пропустил бы атаку способности).
+func recount_pieces_with_abilities() -> void:
+	var count := 0
+	for uid in pieces:
+		var piece: PieceState = pieces[uid]
+		if not piece.abilities.is_empty():
+			count += 1
+	pieces_with_abilities = count
+
+
+## Выдать способности героя (SPECIFICATION.md, раздел 6 промпта M2 п.1):
+## всем ЖИВЫМ белым фигурам типа hero_id + запись в heroes[hero_id].abilities.
+## Счётчики использований: per_piece ЛЕНИВЫЕ (нет записи = способность
+## доступна, gated списком способностей фигуры), per_side СТРОГИЕ — выдача
+## инициализирует side_usage[цвет][ability] = 1 для ВСЕГО списка (счётчик
+## стороны авторитетен: «нет записи» = не выдавалась). Повторный вызов
+## ОБНУЛЯЕТ per_piece-счётчики фигур героя и сбрасывает side_usage героя.
+## В M2 heroes не содержит xp/level (M3B) — поля создаются нулевыми.
+func set_hero_abilities(hero_id: StringName, abilities: Array) -> void:
+	var typed: Array[StringName] = []
+	for ability in abilities:
+		typed.append(StringName(str(ability)))
+	if not heroes.has(hero_id):
+		heroes[hero_id] = {"xp": 0, "level": 1, "abilities": []}
+	var hero_data: Dictionary = heroes[hero_id]
+	hero_data["abilities"] = typed.duplicate()
+	for uid in pieces:
+		var piece: PieceState = pieces[uid]
+		if piece.color != C.WHITE or not piece.alive or piece.type != hero_id:
+			continue
+		piece.abilities = typed.duplicate()
+		# Обнуление per_piece-счётчиков (ленивая выдача: нет записи = доступна).
+		usage.erase(uid)
+	# per_side-счётчики стороны ИНИЦИАЛИЗИРУЮТСЯ для всего списка: счётчик
+	# авторитетен (список фигур его не отражает), поэтому «нет записи» должно
+	# означать «не выдавалась» (иначе триггер сработал бы без способности).
+	if not side_usage.has(C.WHITE):
+		side_usage[C.WHITE] = {}
+	for ability in typed:
+		side_usage[C.WHITE][StringName(str(ability))] = 1
+	recount_pieces_with_abilities()
+
+
+## Точечная выдача способностей фигуре (чёрные/настройка стадии): target —
+## КЛЕТКА (0..63), если она занята фигурой, иначе UID фигуры. Семантика
+## per_piece/per_side — как в set_hero_abilities (счётчик стороны — цвет фигуры).
+func set_piece_abilities(target: int, abilities: Array) -> bool:
+	var piece: PieceState = null
+	if target >= 0 and target < C.BOARD_SIZE:
+		var uid: int = board[target]
+		if uid != -1:
+			piece = pieces[uid]
+	if piece == null:
+		if not pieces.has(target):
+			return false
+		piece = pieces[target]
+	var typed: Array[StringName] = []
+	for ability in abilities:
+		typed.append(StringName(str(ability)))
+	piece.abilities = typed.duplicate()
+	# Обнуление per_piece-счётчиков (ленивая выдача: нет записи = доступна).
+	usage.erase(piece.uid)
+	# per_side-счётчики стороны — строго (см. set_hero_abilities).
+	if not side_usage.has(piece.color):
+		side_usage[piece.color] = {}
+	for ability in typed:
+		side_usage[piece.color][StringName(str(ability))] = 1
+	recount_pieces_with_abilities()
+	return true

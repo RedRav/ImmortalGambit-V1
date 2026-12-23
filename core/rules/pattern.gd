@@ -5,9 +5,12 @@
 # и живёт в move_generator.gd).
 # Кодирование смещений: enc = ((df + 4) << 3) | (dr + 4), где df — изменение
 # файла, dr — изменение горизонтали (∈ [-4..3]). Декодирование: df_of/dr_of.
-# Заготовка M2: Kind.SWAP/REFORM и поля ignore_blockers/targets_empty_only/
-# can_capture — под шаблоны способностей (slider с ignore_blockers, leaper,
-# swap, reform). Реализация способностей — в M2 через AbilitySystem.
+# M2: шаблоны способностей строят AbilitySystem (кэш там же) из этих же
+# полей: can_move (ход на пустую), can_capture (взятие), ignore_blockers
+# (роок_ghost_step проходит сквозь фигуры), max_range (дальность луча).
+# Kind.SWAP/REFORM в каталоге не используются: обмены и перестроение описаны
+# через MoveContribution (swap_mode/pawn_mode) — генератору нужен контекст
+# стороны и клеток, а не только смещения.
 class_name Pattern
 extends RefCounted
 
@@ -32,11 +35,13 @@ var kind: int = Kind.LEAPER
 var offsets: PackedInt32Array = PackedInt32Array()
 ## SLIDER: максимальная дальность в клетках; 0 = без ограничения. LEAPER игнорирует.
 var max_range: int = 0
-## M2 (TODO): игнорировать блокирующие фигуры (роок_ghost_step и т.п.).
+## M2: игнорировать блокирующие фигуры (роок_ghost_step и т.п.): не останавливаться
+## на фигурах и не брать их (вместе с can_move = только пустые клетки).
 var ignore_blockers: bool = false
-## M2 (TODO): только пустые клетки, без взятий (reform, ghost_step, pawn_reform).
-var targets_empty_only: bool = false
-## M2 (TODO): может ли шаблон завершаться взятием (иначе — только ходы).
+## M2: разрешён ли ход на пустую клетку (crosscut — только взятия; ghost_step —
+## только ходы; базовые паттерны M1 — и то и другое).
+var can_move: bool = true
+## M2: может ли шаблон завершаться взятием (иначе — только ходы).
 var can_capture: bool = true
 
 
