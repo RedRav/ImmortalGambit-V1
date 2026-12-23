@@ -4,11 +4,12 @@
 
 ## Текущее состояние
 
-- **Следующий этап:** M2 — «Способности» (`prompts/M2_abilities.md`).
+- **Следующий этап:** M3A — «Данные и мета» (`prompts/M3A_data_and_meta.md`).
 - **Принято этапов:** 2 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`).
-- **Последний зелёный прогон тестов:** 2026-12-22 — `29 passed, 0 failed`
-  (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
-  с `-- --full` — тоже `29 passed, 0 failed`, включая perft глубины 4).
+  M2 — «Способности» реализован (коммит `d9a3a7b`), **ожидает приёмки**.
+- **Последний зелёный прогон тестов:** 2026-12-23 — `101 passed, 0 failed`
+  (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0, ~13s;
+  с `-- --full` — тоже `101 passed, 0 failed`, включая perft глубины 4).
 
 ## Этапы
 
@@ -16,7 +17,7 @@
 |---|---|---|---|---|
 | M0 | `prompts/M0_skeleton.md` | принят | `34910dd` | Каркас: project.godot, autoload-заглушки, константы, тест-раннер, check-скрипты, README/CREDITS |
 | M1 | `prompts/M1_chess_core.md` | принят | `0fc3196` | Ядро правил: состояние, генерация/применение ходов, FEN, perft, 25 тестов |
-| M2 | `prompts/M2_abilities.md` | не начат | — | — |
+| M2 | `prompts/M2_abilities.md` | реализован (ожидает приёмки) | `d9a3a7b` | Реестр 30 способностей, хуки правил, 72 теста способностей |
 | M3A | `prompts/M3A_data_and_meta.md` | не начат | — | — |
 | M3B | `prompts/M3B_progression_encounters.md` | не начат | — | — |
 | M4 | `prompts/M4_ai.md` | не начат | — | — |
@@ -90,7 +91,43 @@
   Внутренний путь `Rules._apply_in_place/_undo_in_place` (make/unmake) — для perft
   и фильтрации легальности; публичный apply_move вызывает его на клоне.
 
-(Далее заполняется по мере реализации: реестр способностей, схемы данных, API `ProfileService`/`DraftService`/`RunState`/`SaveService`, формат `battle_snapshot`.)
+**M2 (способности, `core/rules/`):**
+
+- **Важно:** `game_state.gd` НЕ обращается к `AbilitySystem` (иначе цикл
+  компиляции class_name-скриптов); типизация однонаправленная
+  `ability_system.gd → GameState`. `Callable("res://…gd", &"method")` не
+  компилируется; `load()` class_name-скрипта с циклом в `--script` виснет.
+- `AbilitySystem` (статический API, `class_name`): реестр 30 способностей без
+  «магических» `if ability_id ==` вне реестра. Публичные хуки (13.6):
+  `get_move_contributions(state, piece)` (спецходы/обмены),
+  `filter_move_by_immunity(...)` (иммунитеты взятий), `on_capture_xp(state, ctx)`
+  (надбавки XP), `get_extra_attacks(state, piece)` (карта атак),
+  `after_move(state, ctx)` (триггеры Феникс/Последний рубеж), `get_status_text(...)`.
+  Публичные хелперы: `is_available(state, piece, id)`,
+  `is_counter_available(state, color, id)`, `get_scope(id)`, `get_ability_meta(id)`.
+  Scope способностей: `per_piece` (ленивые счётчики) / `per_side` (строгие) / `none`.
+- `MoveContribution` (`class_name`): вклад спецхода — `Kind.LEAPER/SLIDER/SWAP/
+  PAWN_STEP`, поля `pattern`, `pawn_mode` (march/forward/side), `swap_mode`
+  (any/any_incl_king/line/knight), `ability_id`.
+- `XpAward` (`class_name`): `hero` (StringName героя), `amount` (int) — надбавка XP.
+- `GameEvents`: добавлены SPECIAL_MOVE, SWAP_APPLIED, PHOENIX_ARMED,
+  PHOENIX_RETURNED, LAST_STAND_TRIGGERED (всего 15 событий).
+- `GameState`: `set_hero_abilities(hero_id, abilities)` (применяет ко всем белым
+  фигурам типа героя + `heroes[hero_id].abilities`; повторный вызов обнуляет
+  per_piece-счётчики и сбрасывает side_usage героя); `set_piece_abilities(
+  square_or_uid, abilities)` (точечная выдача, любой цвет; клетка приоритетна).
+  Поля: `phoenix_queen_uid`, `phoenix_pending` (сериализуются/клонируются, НЕ в
+  `position_signature`), `pieces_with_abilities` (O(1)-гейт скана способностей).
+- `Rules`: `capture_xp_awards(state, move)` (надбавки XP за взятие, БЕЗ базового
+  XP; пустой массив для не-взятий — обмены/ghost_step/reform не дают XP),
+  `base_capture_xp(captured_type)` (пешка 2, конь/слон 3, ладья 5, ферзь 8, король 0).
+- `Pattern`: поля `can_move`/`can_capture` (дефолт true; crosscut — can_move=false,
+  ghost_step — ignore_blockers=true + can_capture=false), `ignore_blockers`
+  (проход сквозь любые фигуры без взятия); Kind.PAWN_STEP/SWAP.
+- Тесты: `tests/test_chess_abilities.gd` (72 теста, группа `abilities`,
+  запуск `-- --filter=chess_abilities`).
+
+(Далее заполняется по мере реализации: схемы данных, API `ProfileService`/`DraftService`/`RunState`/`SaveService`, формат `battle_snapshot`.)
 
 ## Открытые вопросы к человеку
 
@@ -99,6 +136,86 @@
 ## Журнал
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
+
+### 2026-12-23 — M2 «Способности» (реализован, ожидает приёмки; коммит `d9a3a7b`)
+
+- **Что сделано:** реестр 30 способностей в `core/rules/ability_system.gd`
+  (SPECIFICATION.md 6.1–6.6, 13.3–13.6, 15.3) — без «магических» `if ability_id ==`
+  вне реестра/данных. Хуки (13.6): `get_move_contributions` (спецходы/обмены),
+  `filter_move_by_immunity` (иммунитеты взятий), `on_capture_xp` (надбавки XP),
+  `get_extra_attacks` (карта атак), `after_move` (триггеры Феникс/Последний рубеж),
+  `get_status_text`. Новые файлы: `move_contribution.gd` (вклады ходов:
+  Kind.LEAPER/SLIDER/SWAP/PAWN_STEP + шаблоны), `xp_award.gd` (надбавка XP героя).
+  `events.gd`: +5 событий (SpecialMove, SwapApplied, PhoenixArmed, PhoenixReturned,
+  LastStandTriggered — всего 15). `pattern.gd`: поля `can_move/can_capture/
+  ignore_blockers`, Kind.PAWN_STEP/SWAP. `game_state.gd`: `set_hero_abilities`/
+  `set_piece_abilities`, поля `phoenix_queen_uid`/`phoenix_pending` (сериализуются,
+  не в signature), `pieces_with_abilities` (O(1)-гейт). `move_generator.gd`:
+  `_ability_moves`/`_swap_moves`/`_pawn_step_moves`, ignore_blockers.
+  `attack_map.gd`: атаки способностей (иммунитеты атаку НЕ убирают). `rules.gd`:
+  `capture_xp_awards`/`base_capture_xp`, «Последний рубеж» в `_evaluate_outcome`
+  (до сигнатуры), immunity-фильтр взятий, списание per_piece-счётчиков с had-откатом.
+  Тесты: `tests/test_chess_abilities.gd` — 72 теста (по ≥1 позитивному и
+  ≥1 негативному/граничному на каждую из 30 способностей + обязательные сценарии
+  15.3 + интеграции Феникс/Рубеж+мат, превращение, XP-суммы, обмены). Не реализовано
+  (по задаче): XpSystem, начисление XP в heroes/pending_drafts, черновики, JSON-данные,
+  AI, UI. core/ не импортирует сцены/autoload-ы; без глобального RNG и системного
+  времени; явная типизация в core/.
+- **Как проверено (Godot 4.8.stable.mono):**
+  - `godot --headless --path . --script res://tests/run_tests.gd` → `101 passed,
+    0 failed`, exit 0 (~13s);
+  - `-- --full` → `101 passed, 0 failed` (~249s, глубокий perft);
+  - `-- --filter=chess_abilities` → `72 passed, 0 failed`;
+  - perft без изменений (способности не активны в перф-тестах): старт
+    20/400/8902/197281, Kiwipete 48/2039/97862/4085603, позиции 3–5 сходятся;
+  - регрессия M0–M1 (29 тестов) зелёная; `apply_move` неизменяющий; clone не
+    разделяет usage/side_usage/pieces.
+- **Баги, найденные и исправленные в процессе отладки:**
+  1. `_x_inspiration`: использовал список «кроме короля» `[queen..pawn]` — по
+     спеку (6.4) «все остальные герои» при взятии ферзём ВКЛЮЧАЕТ короля. Добавлена
+     константа `_NON_QUEEN_HEROES = [king, rook, bishop, knight, pawn]` и применена
+     в inspiration (ферзь берёт → king/rook/bishop/knight/pawn +1, сам ферзь 0).
+- **Принятые решения/трактовки (неявные места раздела 6 — буквальное прочтение):**
+  - XP дают только ВЗЯТИЯ (база 5.2: пешка 2, конь/слон 3, ладья 5, ферзь 8;
+    `Rules.base_capture_xp`). В M2 — только хук надбавок `on_capture_xp` + публичные
+    хелперы `capture_xp_awards`/`base_capture_xp`; apply_move XP НЕ начисляет
+    (начисление героям — M3B, XpSystem).
+  - Счётчики: per_piece ЛЕНИВЫЕ (нет записи = доступна; после списания запись=0;
+    откат точный через флаг "had"); per_side СТРОГИЕ (нет записи = НЕ выдавалась;
+    `set_hero_abilities`/`set_piece_abilities` инициализируют side_usage[цвет][ability]=1).
+  - Цикл ссылок GameState↔AbilitySystem: `game_state.gd` НЕ обращается к
+    AbilitySystem; типизация однонаправленная (ability_system → GameState).
+  - Превращение: белая пешка → `heroes[new_type].abilities` (выдаётся только если
+    `set_hero_abilities` вызван ДО превращения; usage фигуры стирается, счётчик
+    свежий); чёрная пешка → ПУСТОЙ набор (базовый; 145: «в MVP не указано»).
+    Повторный `set_hero_abilities` обнуляет per_piece-счётчики и сбрасывает side_usage.
+  - Феникс: авторитетен счётчик стороны (не список способностей фигуры); arm при
+    взятии ЛЮБОГО белого ферзя (первое взятие — 277), возврат в том же apply_move
+    (start-фаза, до оценки исхода); порядок d1,c1,e1,b1,f1,a1,g1,h1; нет свободных —
+    счётчик потрачен, возврата нет (флаг снят). «Второй ферзь (превращённый) не
+    возвращается» = per_side счётчик израсходован первым взятием (counter_spent).
+  - Последний рубеж: в `_evaluate_outcome` ДО сигнатуры; снимает ВСЕХ атакующих
+    (AttackMap.attacking_pieces); снятые фигуры — не взятие для XP (нет capture);
+    права рокировки снимаются при снятии ладьи с a8/h8; ep чистится, если снята
+    пешка, сделавшая марш.
+  - ép-клетка после марша на горизонталях 1–6: взятая/landing ТОЛЬКО по цвету
+    берущей (`to+8` если берущий ЧЁРНЫЙ, иначе `to-8`).
+  - Карта атак: учитывает double_step/knight_escort/knight_star/ram/glide/crosscut/
+    leap/gambit/bayonet; НЕ учитывает обмены/ghost_step/reform/forced_march;
+    иммунитеты атаку не убирают (шахи королю не меняются).
+  - XP-хуки работают для ЛЮБОЙ стороны (надбавки считаются по цвету берущего);
+    начисление только белым — M3B (XP-пассивки «только игрок», 5.5/259).
+- **Открытые вопросы к человеку:**
+  - Чёрная пешка при превращении получает пустой/базовый набор способностей
+    (145: «в MVP не указано») — подтвердите трактовку.
+  - «Бонусы работают только для белых» (15.3): хук `on_capture_xp` считает надбавки
+    для ЛЮБОЙ стороны (по цвету берущего), начисление XP героям — M3B. Если нужно
+    жёстко ограничить сам хук белыми — скажите.
+  - Превращённая пешка, ставшая ПЕРВЫМ взятым белым ферзём, arm-ит «Феникс»
+    (277: «первое взятие ферзя»). Если Феникс должен привязываться к исходному
+    ферзю (по uid, а не к первому взятию) — потребуется отдельное поле state.
+- **Что дальше:** M3A — данные и мета (`prompts/M3A_data_and_meta.md`). Хуки XP
+  (`on_capture_xp`, `base_capture_xp`) готовы; начисление XP/черновики/JSON — M3A–M3B.
 
 ### 2026-12-22 — M1 «Базовые шахматы» (принят, коммит `0fc3196`)
 
