@@ -1,0 +1,68 @@
+{
+  "king": {
+    "name_key": "HERO_KING_NAME",
+    "xp_thresholds": [0, 6, 16, 30],
+    "ability_pool": [
+      "king_double_step",
+      "king_knight_escort",
+      "king_royal_decree",
+      "king_swap",
+      "king_last_stand"
+    ]
+  },
+  "queen": {
+    "name_key": "HERO_QUEEN_NAME",
+    "xp_thresholds": [0, 6, 16, 30],
+    "ability_pool": [
+      "queen_knight_star",
+      "queen_harvest",
+      "queen_inspiration",
+      "queen_phoenix",
+      "queen_mirror_swap"
+    ]
+  },
+  "rook": {
+    "name_key": "HERO_ROOK_NAME",
+    "xp_thresholds": [0, 6, 16, 30],
+    "ability_pool": [
+      "rook_ram",
+      "rook_siege",
+      "rook_knight_bane",
+      "rook_bastion",
+      "rook_ghost_step"
+    ]
+  },
+  "bishop": {
+    "name_key": "HERO_BISHOP_NAME",
+    "xp_thresholds": [0, 6, 16, 30],
+    "ability_pool": [
+      "bishop_glide",
+      "bishop_duelist",
+      "bishop_crosscut",
+      "bishop_leap",
+      "bishop_blessing"
+    ]
+  },
+  "knight": {
+    "name_key": "HERO_KNIGHT_NAME",
+    "xp_thresholds": [0, 6, 16, 30],
+    "ability_pool": [
+      "knight_gambit",
+      "knight_raider",
+      "knight_banner",
+      "knight_circus",
+      "knight_phantom"
+    ]
+  },
+  "pawn": {
+    "name_key": "HERO_PAWN_NAME",
+    "xp_thresholds": [0, 6, 16, 30],
+    "ability_pool": [
+      "pawn_forced_march",
+      "pawn_veterans",
+      "pawn_phalanx",
+      "pawn_bayonet",
+      "pawn_reform"
+    ]
+  }
+}

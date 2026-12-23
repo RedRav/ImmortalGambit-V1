@@ -99,6 +99,10 @@ func _run_test_file(file_path: String) -> void:
 		if not _test_matches_filter(file_name, method):
 			continue
 		_run_single_test(instance, file_path, method)
+	# Опциональный хук завершения файла: тест освобождает созданные ресурсы
+	# (Node-экземпляры и т.п.) — иначе утечки ObjectDB при выходе.
+	if instance.has_method("_teardown"):
+		instance.call("_teardown")
 
 
 ## Имена методов теста из get_method_list(), отфильтрованные по префиксу;

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "ach_first_capture",
+    "name_key": "ACH_FIRST_CAPTURE_NAME",
+    "desc_key": "ACH_FIRST_CAPTURE_DESC",
+    "event": "white_capture",
+    "reward_abilities": ["pawn_bayonet"],
+    "condition": {"type": "capture_any"}
+  },
+  {
+    "id": "ach_pawn_queen",
+    "name_key": "ACH_PAWN_QUEEN_NAME",
+    "desc_key": "ACH_PAWN_QUEEN_DESC",
+    "event": "encounter_won",
+    "reward_abilities": ["pawn_reform"],
+    "condition": {"type": "encounter_won", "require_promoted_to_queen": true}
+  },
+  {
+    "id": "ach_flawless",
+    "name_key": "ACH_FLAWLESS_NAME",
+    "desc_key": "ACH_FLAWLESS_DESC",
+    "event": "encounter_won",
+    "reward_abilities": ["rook_bastion"],
+    "condition": {"type": "encounter_won", "tier": ["regular", "elite"], "max_white_losses": 0}
+  },
+  {
+    "id": "ach_elite_first",
+    "name_key": "ACH_ELITE_FIRST_NAME",
+    "desc_key": "ACH_ELITE_FIRST_DESC",
+    "event": "encounter_won",
+    "reward_abilities": ["king_swap"],
+    "condition": {"type": "encounter_won", "tier": "elite"}
+  },
+  {
+    "id": "ach_elite_towers",
+    "name_key": "ACH_ELITE_TOWERS_NAME",
+    "desc_key": "ACH_ELITE_TOWERS_DESC",
+    "event": "encounter_won",
+    "reward_abilities": ["rook_ghost_step"],
+    "condition": {"type": "encounter_won", "encounter_id": "act1_iron_towers", "tier": "elite"}
+  },
+  {
+    "id": "ach_elite_shadows",
+    "name_key": "ACH_ELITE_SHADOWS_NAME",
+    "desc_key": "ACH_ELITE_SHADOWS_DESC",
+    "event": "encounter_won",
+    "reward_abilities": ["queen_mirror_swap", "knight_circus"],
+    "condition": {"type": "encounter_won", "encounter_id": "act1_court_shadows", "tier": "elite"}
+  },
+  {
+    "id": "ach_king_edge",
+    "name_key": "ACH_KING_EDGE_NAME",
+    "desc_key": "ACH_KING_EDGE_DESC",
+    "event": "boss_defeated",
+    "reward_abilities": ["king_last_stand"],
+    "condition": {"type": "boss_defeated", "max_total_pieces": 3}
+  },
+  {
+    "id": "ach_queen_fallen",
+    "name_key": "ACH_QUEEN_FALLEN_NAME",
+    "desc_key": "ACH_QUEEN_FALLEN_DESC",
+    "event": "boss_defeated",
+    "reward_abilities": ["queen_phoenix"],
+    "condition": {"type": "boss_defeated", "min_queen_captured_count": 1}
+  },
+  {
+    "id": "ach_two_bishops",
+    "name_key": "ACH_TWO_BISHOPS_NAME",
+    "desc_key": "ACH_TWO_BISHOPS_DESC",
+    "event": "boss_defeated",
+    "reward_abilities": ["bishop_leap"],
+    "condition": {"type": "boss_defeated", "min_pieces_of_type": {"bishop": 2}}
+  },
+  {
+    "id": "ach_faithful_pawns",
+    "name_key": "ACH_FAITHFUL_PAWNS_NAME",
+    "desc_key": "ACH_FAITHFUL_PAWNS_DESC",
+    "event": "boss_defeated",
+    "reward_abilities": ["bishop_blessing"],
+    "condition": {"type": "boss_defeated", "min_pieces_of_type": {"pawn": 5}}
+  },
+  {
+    "id": "ach_two_knights",
+    "name_key": "ACH_TWO_KNIGHTS_NAME",
+    "desc_key": "ACH_TWO_KNIGHTS_DESC",
+    "event": "boss_defeated",
+    "reward_abilities": ["knight_phantom"],
+    "condition": {"type": "boss_defeated", "min_pieces_of_type": {"knight": 2}}
+  }
+]

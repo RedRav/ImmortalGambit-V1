@@ -1,0 +1,89 @@
+keys,ru
+HERO_KING_NAME,Король
+HERO_QUEEN_NAME,Ферзь
+HERO_ROOK_NAME,Ладья
+HERO_BISHOP_NAME,Слон
+HERO_KNIGHT_NAME,Конь
+HERO_PAWN_NAME,Пешки
+ABL_KING_DOUBLE_STEP_NAME,Двойной шаг
+ABL_KING_DOUBLE_STEP_DESC,Ход/взятие на 1 или 2 клетки в любом из 8 направлений; путь свободен; после хода король не под шахом
+ABL_KING_KNIGHT_ESCORT_NAME,Конный эскорт
+ABL_KING_KNIGHT_ESCORT_DESC,Ход/взятие по шаблону коня (2+1) прыжком; после хода король не под шахом
+ABL_KING_SWAP_NAME,Смена караула
+ABL_KING_SWAP_DESC,Обмен местами с любой своей фигурой (кроме короля); путь не важен; после обмена король не под шахом
+ABL_KING_LAST_STAND_NAME,Последний рубеж
+ABL_KING_LAST_STAND_DESC,Триггер: при мате белым снятие всех чёрных фигур атакующих белого короля; исход пересчитывается
+ABL_KING_ROYAL_DECREE_NAME,Королевский указ
+ABL_KING_ROYAL_DECREE_DESC,Когда король берёт фигуру: король получает +{king_bonus} XP; все остальные герои получают +{other_bonus} XP
+ABL_QUEEN_KNIGHT_STAR_NAME,Звезда
+ABL_QUEEN_KNIGHT_STAR_DESC,Ход/взятие по шаблону коня
+ABL_QUEEN_HARVEST_NAME,Жатва
+ABL_QUEEN_HARVEST_DESC,+{bonus} XP за каждое взятие ферзём; если взяты ладья или ферзь — +{heavy_bonus} XP вместо +{bonus}
+ABL_QUEEN_PHOENIX_NAME,Феникс
+ABL_QUEEN_PHOENIX_DESC,Триггер: первое взятие ферзя — в начале следующего хода белых тот же ферзь (uid; способности и счётчики использований сохраняются) возвращается на d1 или ближайшую свободную клетку первой горизонтали в порядке d1/c1/e1/b1/f1/a1/g1/h1; нет свободных клеток — не возвращается
+ABL_QUEEN_INSPIRATION_NAME,Вдохновение
+ABL_QUEEN_INSPIRATION_DESC,Когда ферзь берёт фигуру: все остальные герои получают +{other_bonus} XP
+ABL_QUEEN_MIRROR_SWAP_NAME,Зеркальный обмен
+ABL_QUEEN_MIRROR_SWAP_DESC,Обмен местами с любой своей фигурой; после обмена король не под шахом
+ABL_ROOK_RAM_NAME,Пролом
+ABL_ROOK_RAM_DESC,Ход/взятие по диагонали на 1–2 клетки; путь свободен
+ABL_ROOK_GHOST_STEP_NAME,Тень башни
+ABL_ROOK_GHOST_STEP_DESC,Перемещение на любую пустую клетку по своей вертикали или горизонтали; фигуры на пути игнорируются; только ход без взятия
+ABL_ROOK_BASTION_NAME,Крепостная стена
+ABL_ROOK_BASTION_DESC,Обмен местами со своей фигурой на той же вертикали или горизонтали при свободном пути; после обмена король не под шахом
+ABL_ROOK_SIEGE_NAME,Осада
+ABL_ROOK_SIEGE_DESC,+{bonus} XP за взятие ладьёй; если взятая фигура стояла на горизонтали 5–8 — +{high_bonus} XP вместо +{bonus}
+ABL_ROOK_KNIGHT_BANE_NAME,Гроза конницы
+ABL_ROOK_KNIGHT_BANE_DESC,Вражеские кони не могут брать эту ладью; контроль клеток и шахи королю не меняются
+ABL_BISHOP_GLIDE_NAME,Скольжение
+ABL_BISHOP_GLIDE_DESC,Ход/взятие на 1 клетку в любом направлении (как король)
+ABL_BISHOP_DUELIST_NAME,Дуэлист
+ABL_BISHOP_DUELIST_DESC,+{bonus} XP за каждое взятие слоном
+ABL_BISHOP_CROSSCUT_NAME,Крестовый удар
+ABL_BISHOP_CROSSCUT_DESC,Взятие вражеской фигуры на соседней клетке по вертикали или горизонтали (ход на её клетку)
+ABL_BISHOP_LEAP_NAME,Прыжок веры
+ABL_BISHOP_LEAP_DESC,Ход/взятие по шаблону коня
+ABL_BISHOP_BLESSING_NAME,Благословение
+ABL_BISHOP_BLESSING_DESC,Пока на доске есть хотя бы один ваш слон с этой способностью: все ваши пешки получают +{pawn_bonus} XP за каждое взятие любой вашей фигурой (не удваивается за двух слонов)
+ABL_KNIGHT_GAMBIT_NAME,Гамбитный прыжок
+ABL_KNIGHT_GAMBIT_DESC,"Ход/взятие прыжком на (3,1) — 8 клеток"
+ABL_KNIGHT_RAIDER_NAME,Наскок
+ABL_KNIGHT_RAIDER_DESC,+{bonus} XP за взятие конём; если конь после взятия стоит на горизонтали 5–8 — +{high_bonus} XP вместо +{bonus}
+ABL_KNIGHT_CIRCUS_NAME,Циркач
+ABL_KNIGHT_CIRCUS_DESC,Обмен местами со своей фигурой на клетке хода коня от него; после обмена король не под шахом
+ABL_KNIGHT_PHANTOM_NAME,Неуловимый
+ABL_KNIGHT_PHANTOM_DESC,Вражеские пешки не могут брать этого коня (включая взятие «Штыком»); шахи королю не меняются
+ABL_KNIGHT_BANNER_NAME,Знамя
+ABL_KNIGHT_BANNER_DESC,Когда конь берёт фигуру: все ваши пешки получают +{pawn_bonus} XP
+ABL_PAWN_FORCED_MARCH_NAME,Форсированный марш
+ABL_PAWN_FORCED_MARCH_DESC,Пешка может ходить на 2 клетки вперёд с любой горизонтали (если обе клетки пусты и ход не выходит за доску); достижение последней горизонтали превращает пешку
+ABL_PAWN_BAYONET_NAME,Штык
+ABL_PAWN_BAYONET_DESC,Пешка может брать фигуру на клетке прямо перед собой (в дополнение к двум диагоналям)
+ABL_PAWN_VETERANS_NAME,Ветераны
+ABL_PAWN_VETERANS_DESC,+{bonus} XP за каждое взятие пешкой
+ABL_PAWN_REFORM_NAME,Перестроение
+ABL_PAWN_REFORM_DESC,Одна любая пешка может сходить на 1 клетку влево/вправо/назад на пустую клетку (только ход; без взятия)
+ABL_PAWN_PHALANX_NAME,Сомкнутый строй
+ABL_PAWN_PHALANX_DESC,Если до взятия у взявшей пешки есть своя пешка на соседней клетке по вертикали или горизонтали: взятие приносит +{bonus} XP
+ACH_FIRST_CAPTURE_NAME,Первая кровь
+ACH_FIRST_CAPTURE_DESC,Совершить первое взятие любой своей фигурой в любом забеге
+ACH_PAWN_QUEEN_NAME,Пешка-ферзь
+ACH_PAWN_QUEEN_DESC,Провести пешку в ферзи (выбрать ферзя при превращении) и победить в этой встрече
+ACH_FLAWLESS_NAME,Без потерь
+ACH_FLAWLESS_DESC,Победить обычную или элитную встречу (не босса) не потеряв ни одной своей фигуры ни в одной из её стадий
+ACH_ELITE_FIRST_NAME,Первый рубеж
+ACH_ELITE_FIRST_DESC,Победить любую элитную встречу
+ACH_ELITE_TOWERS_NAME,Железный заслон
+ACH_ELITE_TOWERS_DESC,Победить элитную встречу «Железные башни» (act1_iron_towers)
+ACH_ELITE_SHADOWS_NAME,Тени повержены
+ACH_ELITE_SHADOWS_DESC,Победить элитную встречу «Придворные тени» (act1_court_shadows)
+ACH_KING_EDGE_NAME,Король на краю
+ACH_KING_EDGE_DESC,Победить босса: в момент финального мата не более трёх своих фигур на доске (включая короля)
+ACH_QUEEN_FALLEN_NAME,Возрождённая корона
+ACH_QUEEN_FALLEN_DESC,Победить босса; при этом ваш ферзь должен быть взят хотя бы раз за забег (в любой встрече или фазе босса)
+ACH_TWO_BISHOPS_NAME,Два света
+ACH_TWO_BISHOPS_DESC,Победить босса: в момент финального мата не менее двух своих слонов на доске (считая превращённых)
+ACH_FAITHFUL_PAWNS_NAME,Верная пехота
+ACH_FAITHFUL_PAWNS_DESC,Победить босса: в момент финального мата не менее пяти своих пешек на доске (превращённые пешки не считаются)
+ACH_TWO_KNIGHTS_NAME,Стальные кони
+ACH_TWO_KNIGHTS_DESC,Победить босса: в момент финального мата не менее двух своих коней на доске (считая превращённых)
