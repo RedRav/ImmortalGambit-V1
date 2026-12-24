@@ -271,6 +271,17 @@ static func _evaluate_outcome(state: GameState, opts: Dictionary, events: Array[
 		events.append({"type": GameEvents.MOVE_LIMIT_REACHED, "ply": state.ply})
 
 
+## Перепроверка исхода после ВНЕШНЕГО изменения состояния не через apply_move
+## (напр., выдача способности из черновика ПОСЛЕ хода — 5.3: карта атак
+## меняётся доп. атаками, но status устаревает — чёрные могут потерять все
+## ходы при status=ONGOING). Повторения НЕ пересчитываются (позиция уже
+## учтена в apply_move), триггеры не переигрываются (счётчики авторитетны;
+## «Последний рубеж» — только за белых под шахом, здесь неприменим).
+## События (шах/мат/пат/лимит) дописываются в переданный массив.
+static func refresh_outcome(state: GameState, events: Array[Dictionary] = []) -> void:
+	_evaluate_outcome(state, {"process_triggers": false, "record_repetition": false}, events)
+
+
 ## perft: число достижимых позиций на глубину depth (perft(0) = 1).
 #  Терминальные позиции дают 0 продолжений автоматически.
 static func perft(state: GameState, depth: int) -> int:
