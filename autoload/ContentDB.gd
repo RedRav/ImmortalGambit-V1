@@ -983,13 +983,48 @@ func _validate_localization(errors: Array[String], warnings: Array[String]) -> v
 					referenced[str(phase.get("name_key", ""))] = "встреча '%s' фаза" % encounter_id
 				if not String(phase.get("intro_key", "")).is_empty():
 					referenced[str(phase.get("intro_key", ""))] = "встреча '%s' фаза" % encounter_id
+	# UI-*ключи (M6A): любой закавыченный литерал "UI_..." в UI-скриптах
+	# (прямой tr("UI_...") и передача ключа через массив/хелпер). Динамические
+	# ключи (ABL_/HERO_/ACH_/ENC_) покрыты проверками выше.
+	var ui_regex := RegEx.create_from_string("\"(UI_[A-Za-z0-9_]+)\"")
+	for ui_dir in ["res://scenes", "res://ui", "res://presentation", "res://autoload"]:
+		_scan_ui_keys_in_dir(ui_dir, ui_regex, referenced)
 	for key in referenced.keys():
 		if not localization.has(key):
 			errors.append("ru.csv: отсутствует ключ '%s' (нужен: %s)" % [key, referenced[key]])
-	# Лишние ключи — предупреждение (UI_*-ключи появятся в M6).
+	# Лишние ключи — предупреждение (не упомянуты ни данными, ни UI-скриптами).
 	for key in localization.keys():
 		if not referenced.has(key):
-			warnings.append("ru.csv: лишний ключ '%s' (не используется данными; UI-ключи будут в M6)" % key)
+			warnings.append("ru.csv: лишний ключ '%s' (не используется данными и UI-скриптами)" % key)
+
+
+## Рекурсивный скан *.gd каталога на UI-ключи (задача M6A).
+func _scan_ui_keys_in_dir(dir_path: String, regex: RegEx, referenced: Dictionary) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var file_name := dir.get_next()
+	while file_name != "":
+		var full_path := dir_path + "/" + file_name
+		if dir.current_is_dir():
+			_scan_ui_keys_in_dir(full_path, regex, referenced)
+		elif file_name.ends_with(".gd"):
+			_scan_ui_keys_in_file(full_path, regex, referenced)
+		file_name = dir.get_next()
+	dir.list_dir_end()
+
+
+func _scan_ui_keys_in_file(path: String, regex: RegEx, referenced: Dictionary) -> void:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return
+	var text := file.get_as_text()
+	file.close()
+	for found in regex.search_all(text):
+		var key := found.get_string(1)
+		if not referenced.has(key):
+			referenced[key] = "UI-скрипт %s" % path
 
 
 ## Неизвестные поля записи (критичные места: запись героя/способности/подвига).
