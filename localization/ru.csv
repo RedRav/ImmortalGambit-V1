@@ -87,3 +87,49 @@ ACH_FAITHFUL_PAWNS_NAME,Верная пехота
 ACH_FAITHFUL_PAWNS_DESC,Победить босса: в момент финального мата не менее пяти своих пешек на доске (превращённые пешки не считаются)
 ACH_TWO_KNIGHTS_NAME,Стальные кони
 ACH_TWO_KNIGHTS_DESC,Победить босса: в момент финального мата не менее двух своих коней на доске (считая превращённых)
+ENC_MILITIA_NAME,Деревенское ополчение
+ENC_MILITIA_DESC,Простоители без способностей — учебный бой акта I
+ENC_MILITIA_PHASE1_NAME,Деревенское ополчение
+ENC_MILITIA_INTRO,Ополчение выходит на поле: способностей у противника нет
+ENC_PIKEMEN_NAME,Пехота со штыками
+ENC_PIKEMEN_DESC,Все пешки врага умеют колоть штыком прямо перед собой
+ENC_PIKEMEN_PHASE1_NAME,Пехота со штыками
+ENC_PIKEMEN_INTRO,Пешки врага строятся в штыки — каждая бьёт вперёд
+ENC_RAIDERS_NAME,Конные разбойники
+ENC_RAIDERS_DESC,Оба коня врага скачут гамбитным прыжком
+ENC_RAIDERS_PHASE1_NAME,Конные разбойники
+ENC_RAIDERS_INTRO,Конные разбойники наводят ужас — их кони прыгают через фронт
+ENC_ARCHERS_NAME,Косые лучники
+ENC_ARCHERS_DESC,Оба слона врага бьют на соседнюю клетку в любом направлении
+ENC_ARCHERS_PHASE1_NAME,Косые лучники
+ENC_ARCHERS_INTRO,Слоны врага — косые лучники: каждый бьёт на соседнюю клетку
+ENC_SIEGE_CREW_NAME,Осадная команда
+ENC_SIEGE_CREW_DESC,Обе ладьи врага пролагают путь тараном по диагонали
+ENC_SIEGE_CREW_PHASE1_NAME,Осадная команда
+ENC_SIEGE_CREW_INTRO,Ладьи врага — осадная команда: они проламывают оборону тараном
+ENC_GUARDS_NAME,Отряд телохранителей
+ENC_GUARDS_DESC,Кони врага неуловимы для пешек; слон c8 рубит поперёк
+ENC_GUARDS_PHASE1_NAME,Отряд телохранителей
+ENC_GUARDS_INTRO,Телохранители окружили короля: кони неуловимы; слон бьёт поперёк
+ENC_PIKEWALL_NAME,Стена копий
+ENC_PIKEWALL_DESC,Пешки врага маршируют на две клетки; ферзь скачет как конь
+ENC_PIKEWALL_PHASE1_NAME,Стена копий
+ENC_PIKEWALL_INTRO,Стена копий надвигается: пешки врага шагают на две клетки
+ENC_SHADOW_COURT_NAME,Теневой двор
+ENC_SHADOW_COURT_DESC,Кони обмениваются местами; ферзь зеркален; слон f8 прыгает верой
+ENC_SHADOW_COURT_PHASE1_NAME,Теневой двор
+ENC_SHADOW_COURT_INTRO,Теневой двор выступает: кони меняются местами; ферзь зеркалит
+ENC_IRON_TOWERS_NAME,Железные башни
+ENC_IRON_TOWERS_DESC,Ладьи врага призрачны и крепостны; пешки маршируют
+ENC_IRON_TOWERS_PHASE1_NAME,Железные башни
+ENC_IRON_TOWERS_INTRO,Железные башни возведены: ладьи врага скользят тенями и держат стену
+ENC_COURT_SHADOWS_NAME,Придворные тени
+ENC_COURT_SHADOWS_DESC,Ферзь звёзден и зеркален; кони и слоны врага активны
+ENC_COURT_SHADOWS_PHASE1_NAME,Придворные тени
+ENC_COURT_SHADOWS_INTRO,Придворные тени кружат вокруг короля: ферзь и кони врага танцуют
+ENC_IRON_KING_NAME,Железный Король
+ENC_IRON_KING_DESC,Две фазы: железная корона и пламя войны
+ENC_IRON_KING_PHASE1_NAME,Железная корона
+ENC_IRON_KING_INTRO,"Король в железной броне. Его пехота не знает пощады, а стража меняется местами быстрее, чем ты успеваешь моргнуть"
+ENC_IRON_KING_PHASE2_NAME,Пламя войны
+ENC_IRON_KING_PHASE2_INTRO,Корона раскалена докрасна. Король больше не прячется — вся его армия идёт в наступление

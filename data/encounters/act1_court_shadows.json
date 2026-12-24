@@ -1,0 +1,23 @@
+{
+  "id": "act1_court_shadows",
+  "act": 1,
+  "tier": "elite",
+  "name_key": "ENC_COURT_SHADOWS_NAME",
+  "desc_key": "ENC_COURT_SHADOWS_DESC",
+  "ai_profile": "elite",
+  "xp_bonus": 2,
+  "phases": [
+    {
+      "name_key": "ENC_COURT_SHADOWS_PHASE1_NAME",
+      "intro_key": "ENC_COURT_SHADOWS_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": [
+        {"target": "all_queens", "ability": "queen_knight_star"},
+        {"target": "all_queens", "ability": "queen_mirror_swap"},
+        {"target": "all_knights", "ability": "knight_gambit"},
+        {"target": "all_bishops", "ability": "bishop_glide"}
+      ]
+    }
+  ]
+}

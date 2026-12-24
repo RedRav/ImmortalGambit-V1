@@ -1,0 +1,20 @@
+{
+  "id": "act1_siege_crew",
+  "act": 1,
+  "tier": "regular",
+  "name_key": "ENC_SIEGE_CREW_NAME",
+  "desc_key": "ENC_SIEGE_CREW_DESC",
+  "ai_profile": "regular",
+  "xp_bonus": 0,
+  "phases": [
+    {
+      "name_key": "ENC_SIEGE_CREW_PHASE1_NAME",
+      "intro_key": "ENC_SIEGE_CREW_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": [
+        {"target": "all_rooks", "ability": "rook_ram"}
+      ]
+    }
+  ]
+}

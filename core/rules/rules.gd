@@ -110,8 +110,10 @@ static func apply_move(state: GameState, move: Move, options: Dictionary = {}) -
 			"from": move.from,
 			"to": move.to,
 		})
-	# п.5: XP/черновики — M3B (XpSystem); расчёт надбавок готов:
-	# AbilitySystem.on_capture_xp + Rules.capture_xp_awards/base_capture_xp.
+	# п.5: XP/черновики (XpSystem, M3B): взятие белой фигурой при process_progression.
+	# В поиске AI (process_progression=false) XP и черновики не начисляются.
+	if bool(opts["process_progression"]) and int(info["captured_uid"]) != -1:
+		_apply_capture_progression(state, move, new_state, int(info["captured_uid"]), events)
 	# п.6: «Феникс» — триггер взятия белого ферзя (счётчик авторитетен).
 	if bool(opts["process_triggers"]) and int(info["captured_uid"]) != -1:
 		AbilitySystem.after_move(new_state, {
@@ -174,6 +176,33 @@ static func base_capture_xp(captured_type: StringName) -> int:
 			return 8
 		_:
 			return 0
+
+
+## п.5 (M3B): XP за взятие белой фигурой. state_before — состояние ДО хода
+## (capture_xp_awards читает доску до взятия и способности берущей); state_after
+## — ПОСЛЕ хода (его героям начисляется XP). Базовый XP (5.2) — герою берущей
+## фигуры (для превращённой пешки — новому типу); надбавки — AbilitySystem.
+## on_capture_xp (включая кросс-геройские: указ/вдохновение/благословение/знамя).
+## Начисление в порядке HERO_ORDER (5.2: детерминированный порядок очереди
+## черновиков). Черновики НЕ разрешаются здесь (только станут в очередь).
+static func _apply_capture_progression(state_before: GameState, move: Move, state_after: GameState, captured_uid: int, events: Array[Dictionary]) -> void:
+	var mover: PieceState = state_before.pieces[move.piece_uid]
+	if mover == null or mover.color != C.WHITE:
+		return
+	if not state_after.pieces.has(captured_uid):
+		return
+	var captured: PieceState = state_after.pieces[captured_uid]
+	# Герой базового XP: превращённая пешка — тип НОВОГО типа (5.2).
+	var mover_hero: StringName = move.promotion if move.promotion != &"" else mover.type
+	var gains: Dictionary = {}
+	var base := base_capture_xp(captured.type)
+	if base > 0:
+		gains[mover_hero] = int(gains.get(mover_hero, 0)) + base
+	for award: XpAward in capture_xp_awards(state_before, move):
+		gains[award.hero] = int(gains.get(award.hero, 0)) + award.amount
+	for hero: StringName in XpSystem.HERO_ORDER:
+		if gains.has(hero):
+			XpSystem.add_xp(state_after, hero, int(gains[hero]), events)
 
 
 ## п.9: «Последний рубеж» (до сигнатуры — снятие фигур меняет позицию) ->

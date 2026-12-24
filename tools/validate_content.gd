@@ -24,9 +24,9 @@ func _initialize() -> void:
 	for error in errors:
 		print("ERROR: ", error)
 	if loaded and errors.is_empty():
-		print("OK: контент валиден — героев: %d, способностей: %d, подвигов: %d, ключей локализации: %d" % [
+		print("OK: контент валиден — героев: %d, способностей: %d, подвигов: %d, встреч: %d, ключей локализации: %d" % [
 			content_db.heroes.size(), content_db.abilities.size(),
-			content_db.achievements.size(), content_db.localization.size()])
+			content_db.achievements.size(), content_db.encounters.size(), content_db.localization.size()])
 	else:
 		print("FAILED: ошибок: %d, предупреждений: %d" % [errors.size(), warnings.size()])
 	content_db.free()  # Node не RefCounted — без free() утечка ObjectDB.

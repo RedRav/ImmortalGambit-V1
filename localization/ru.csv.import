@@ -6,7 +6,10 @@ uid="uid://c7du34fwjk6e5"
 
 [deps]
 
+files=["res://localization/ru.ru.translation"]
+
 source_file="res://localization/ru.csv"
+dest_files=["res://localization/ru.ru.translation"]
 
 [params]
 

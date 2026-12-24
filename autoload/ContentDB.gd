@@ -41,12 +41,33 @@ const ENEMY_FORBIDDEN := [
 	&"bishop_duelist", &"bishop_blessing", &"knight_raider", &"knight_banner",
 	&"pawn_veterans", &"pawn_phalanx", &"queen_phoenix", &"king_last_stand"]
 
+## Встречи акта I (M3B, 7.3/9.1/14.1): каталог data/encounters/act1_*.json.
+const ENCOUNTERS_DIR := "res://data/encounters"
+const ENCOUNTER_COUNT := 11
+const ALLOWED_AI_PROFILES := [&"recruit", &"regular", &"veteran", &"elite", &"boss"]
+## Канонические ID встреч (7.3/9.1) и их tier (для строгой проверки составов).
+const CANONICAL_ENCOUNTER_IDS := [
+	&"act1_militia", &"act1_pikemen", &"act1_raiders", &"act1_archers",
+	&"act1_siege_crew", &"act1_guards", &"act1_pikewall", &"act1_shadow_court",
+	&"act1_iron_towers", &"act1_court_shadows", &"act1_iron_king"]
+const ENCOUNTER_TIERS := {
+	&"act1_militia": &"regular", &"act1_pikemen": &"regular", &"act1_raiders": &"regular",
+	&"act1_archers": &"regular", &"act1_siege_crew": &"regular", &"act1_guards": &"regular",
+	&"act1_pikewall": &"regular", &"act1_shadow_court": &"regular",
+	&"act1_iron_towers": &"elite", &"act1_court_shadows": &"elite",
+	&"act1_iron_king": &"boss"}
+## Групповые цели enemy_upgrades -> тип фигуры (14.1).
+const GROUP_TARGET_TYPES := {
+	"all_pawns": &"pawn", "all_knights": &"knight", "all_bishops": &"bishop",
+	"all_rooks": &"rook", "all_queens": &"queen"}
+
 ## Загруженные данные (нормализованные; публичные — тесты мутируют их для
 ## проверки валидатора на битых данных).
 var heroes: Dictionary = {}             # StringName id -> запись героя
 var abilities: Dictionary = {}          # StringName id -> запись способности
 var ability_order: Array = []           # порядок каталога (abilities.json)
 var achievements: Array = []            # каталог подвигов (achievements.json)
+var encounters: Array = []              # каталог встреч акта I (M3B; encounters/*.json)
 var localization: Dictionary = {}       # String ключ -> String (ru)
 var load_errors: Array[String] = []
 var load_warnings: Array[String] = []
@@ -64,7 +85,8 @@ func load_all(
 	heroes_path: String = HEROES_PATH,
 	abilities_path: String = ABILITIES_PATH,
 	achievements_path: String = ACHIEVEMENTS_PATH,
-	localization_path: String = LOCALIZATION_PATH) -> bool:
+	localization_path: String = LOCALIZATION_PATH,
+	encounters_dir: String = ENCOUNTERS_DIR) -> bool:
 	load_errors.clear()
 	load_warnings.clear()
 	_loaded = false
@@ -72,10 +94,12 @@ func load_all(
 	abilities = {}
 	ability_order = []
 	achievements = []
+	encounters = []
 	localization = {}
 	_load_heroes(heroes_path)
 	_load_abilities(abilities_path)
 	_load_achievements(achievements_path)
+	_load_encounters(encounters_dir)
 	_load_localization(localization_path)
 	if not load_errors.is_empty():
 		for message in load_errors:
@@ -103,21 +127,27 @@ func validate_all() -> Dictionary:
 	_validate_heroes(errors, warnings)
 	_validate_abilities(errors, warnings)
 	_validate_achievements(errors, warnings)
+	_validate_encounters(errors, warnings)
 	_validate_localization(errors, warnings)
 	return {"errors": errors, "warnings": warnings}
 
 
 ## Контент-контракт для core/meta и core/run (без зависимостей от core/rules):
-## abilities — массив в порядке каталога; achievements — массив каталога.
+## abilities — массив в порядке каталога; achievements — массив каталога;
+## encounters — массив каталога встреч (M3B; порядок — сортировка по id).
 func get_content() -> Dictionary:
 	var ordered_abilities: Array = []
 	for id in ability_order:
 		if abilities.has(id):
 			ordered_abilities.append(abilities[id])
+	var ordered_encounters: Array = []
+	for entry in encounters:
+		ordered_encounters.append(entry)
 	return {
 		"heroes": heroes,
 		"abilities": ordered_abilities,
 		"achievements": achievements,
+		"encounters": ordered_encounters,
 	}
 
 
@@ -223,6 +253,98 @@ func _load_achievements(path: String) -> void:
 		record["reward_abilities"] = _to_stringname_array(raw.get("reward_abilities", []))
 		record["condition"] = _normalize_condition(raw["condition"])
 		achievements.append(record)
+
+
+## Загрузка каталога встреч: все *.json в каталоге (порядок — сортировка имён,
+## детерминирован). Ошибка отдельного файла -> load_errors (загрузка прочих
+## продолжается); фатальных ошибок здесь нет (состав проверит validate_all).
+func _load_encounters(dir_path: String) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		_err("не удалось открыть каталог встреч %s (код %d)" % [dir_path, DirAccess.get_open_error()])
+		return
+	var file_names: Array[String] = []
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if not dir.current_is_dir() and entry.ends_with(".json"):
+			file_names.append(entry)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	file_names.sort()
+	for file_name in file_names:
+		_load_encounter_file(dir_path + "/" + file_name)
+
+
+func _load_encounter_file(path: String) -> void:
+	var data: Variant = _parse_json(path)
+	if data == null:
+		return
+	if not (data is Dictionary):
+		_err("%s: корень встречи должен быть объектом" % path)
+		return
+	var raw: Dictionary = data
+	var id := StringName(str(raw.get("id", "")))
+	if id == StringName(""):
+		_err("%s: встреча без id" % path)
+		return
+	for existing in encounters:
+		if StringName(str((existing as Dictionary).get("id", ""))) == id:
+			_err("%s: дубль id встречи '%s'" % [path, id])
+			return
+	if not (raw.get("phases", null) is Array):
+		_err("%s: встреча '%s': phases должен быть массивом" % [path, id])
+	var record: Dictionary = raw.duplicate(true)
+	record["id"] = id
+	record["act"] = int(raw.get("act", 0))
+	record["tier"] = StringName(str(raw.get("tier", "")))
+	record["name_key"] = str(raw.get("name_key", ""))
+	record["desc_key"] = str(raw.get("desc_key", ""))
+	record["ai_profile"] = StringName(str(raw.get("ai_profile", "")))
+	record["xp_bonus"] = int(raw.get("xp_bonus", 0))
+	record["phases"] = _normalize_phases(raw.get("phases", []))
+	encounters.append(record)
+
+
+## Нормализация фаз встречи: известные поля приводятся к типам, неизвестные
+## ключи СОХРАНЯЮТСЯ (их отловит валидатор по типу фазы).
+func _normalize_phases(raw: Variant) -> Array:
+	var result: Array = []
+	if not (raw is Array):
+		return result
+	for phase_raw in raw:
+		if not (phase_raw is Dictionary):
+			_err("встреча: запись фазы должна быть объектом")
+			continue
+		var pr: Dictionary = phase_raw
+		var phase: Dictionary = pr.duplicate(true)
+		phase["name_key"] = str(pr.get("name_key", ""))
+		phase["intro_key"] = str(pr.get("intro_key", ""))
+		phase["fen"] = str(pr.get("fen", ""))
+		phase["clear_xp"] = int(pr.get("clear_xp", 3))
+		phase["enemy_upgrades"] = _normalize_upgrades(pr.get("enemy_upgrades", []))
+		if pr.has("ai_time_limit_ms"):
+			phase["ai_time_limit_ms"] = int(pr.get("ai_time_limit_ms"))
+		result.append(phase)
+	return result
+
+
+## Нормализация записей enemy_upgrades: {target: String, ability: StringName};
+## неизвестные ключи сохраняются (строгая схема — как у записей героев).
+func _normalize_upgrades(raw: Variant) -> Array:
+	var result: Array = []
+	if not (raw is Array):
+		return result
+	for upgrade_raw in raw:
+		if not (upgrade_raw is Dictionary):
+			_err("встреча: запись enemy_upgrades должна быть объектом")
+			continue
+		var ur: Dictionary = upgrade_raw
+		var upgrade: Dictionary = ur.duplicate(true)
+		upgrade["target"] = str(ur.get("target", ""))
+		upgrade["ability"] = StringName(str(ur.get("ability", "")))
+		result.append(upgrade)
+	return result
 
 
 func _load_localization(path: String) -> void:
@@ -609,6 +731,199 @@ func _validate_condition(id: StringName, condition_type: StringName, condition: 
 			errors.append("achievements.json: '%s': неизвестный condition.type '%s'" % [id, condition_type])
 
 
+# ============================================================================
+# Валидация встреч (M3B, 7.3/9.1/14.1; чек-лист M3B §4)
+# ============================================================================
+
+func _validate_encounters(errors: Array[String], warnings: Array[String]) -> void:
+	if encounters.size() != ENCOUNTER_COUNT:
+		errors.append("encounters: ожидается %d встреч (получено %d)" % [ENCOUNTER_COUNT, encounters.size()])
+	var seen_ids: Dictionary = {}
+	var tier_counts := {&"regular": 0, &"elite": 0, &"boss": 0}
+	for entry in encounters:
+		if not (entry is Dictionary):
+			errors.append("encounters: запись встречи должна быть объектом")
+			continue
+		var record: Dictionary = entry
+		var id := StringName(str(record.get("id", "")))
+		if id == StringName(""):
+			errors.append("encounters: запись встречи без id")
+			continue
+		if seen_ids.has(id):
+			errors.append("encounters: дубль id встречи '%s'" % id)
+			continue
+		seen_ids[id] = true
+		_check_unknown_fields("encounters", "встреча '%s'" % id, record,
+			["id", "act", "tier", "name_key", "desc_key", "ai_profile", "xp_bonus", "phases"], errors)
+		if int(record.get("act", 0)) != 1:
+			errors.append("encounters: '%s': act должен быть 1 (получено %d)" % [id, int(record.get("act", 0))])
+		var tier := StringName(str(record.get("tier", &"")))
+		if not ALLOWED_TIERS.has(tier):
+			errors.append("encounters: '%s': tier '%s' (допустимы regular/elite/boss)" % [id, tier])
+		elif not ENCOUNTER_TIERS.has(id):
+			errors.append("encounters: неизвестная встреча '%s' (ожидаются: %s)" % [id, str(CANONICAL_ENCOUNTER_IDS)])
+		elif StringName(ENCOUNTER_TIERS[id]) != tier:
+			errors.append("encounters: '%s': tier '%s' (ожидался '%s' по таблице 7.3/9.1)" % [id, tier, ENCOUNTER_TIERS[id]])
+		if ENCOUNTER_TIERS.has(id) and tier_counts.has(tier):
+			tier_counts[tier] = int(tier_counts[tier]) + 1
+		var ai_profile := StringName(str(record.get("ai_profile", &"")))
+		if not ALLOWED_AI_PROFILES.has(ai_profile):
+			errors.append("encounters: '%s': ai_profile '%s' (допустимы recruit/regular/veteran/elite/boss)" % [id, ai_profile])
+		# xp_bonus: elite = 2, regular/boss = 0 (14.1).
+		var expected_bonus := 2 if tier == &"elite" else 0
+		var xp_bonus := int(record.get("xp_bonus", -1))
+		if xp_bonus != expected_bonus:
+			errors.append("encounters: '%s': xp_bonus %d (для tier '%s' ожидался %d)" % [id, xp_bonus, tier, expected_bonus])
+		var phases: Variant = record.get("phases", null)
+		if not (phases is Array) or (phases as Array).is_empty():
+			errors.append("encounters: '%s': phases должен быть непустым массивом" % id)
+			continue
+		var phases_array: Array = phases
+		if tier == &"boss" and phases_array.size() != 2:
+			errors.append("encounters: '%s': у босса ровно 2 фазы (получено %d)" % [id, phases_array.size()])
+		var base := _encounter_key_base(id)
+		_check_encounter_keys(id, base, str(record.get("name_key", "")), str(record.get("desc_key", "")), errors)
+		for phase_index in phases_array.size():
+			_validate_encounter_phase(id, base, phase_index, phases_array[phase_index], errors)
+	# Все канонические встречи присутствуют.
+	for canonical_id in CANONICAL_ENCOUNTER_IDS:
+		if not seen_ids.has(canonical_id):
+			errors.append("encounters: отсутствует встреча '%s'" % canonical_id)
+	# Состав по tier (8 regular + 2 elite + 1 boss; 7.3/9.1).
+	if int(tier_counts[&"regular"]) != 8:
+		errors.append("encounters: ожидалось 8 regular (получено %d)" % int(tier_counts[&"regular"]))
+	if int(tier_counts[&"elite"]) != 2:
+		errors.append("encounters: ожидалось 2 elite (получено %d)" % int(tier_counts[&"elite"]))
+	if int(tier_counts[&"boss"]) != 1:
+		errors.append("encounters: ожидался 1 boss (получено %d)" % int(tier_counts[&"boss"]))
+	# Условия подвигов с encounter_id ссылаются на существующие встречи (6.8).
+	for entry in achievements:
+		if not (entry is Dictionary):
+			continue
+		var condition: Variant = (entry as Dictionary).get("condition", null)
+		if not (condition is Dictionary) or not (condition as Dictionary).has("encounter_id"):
+			continue
+		var achievement_id := StringName(str((entry as Dictionary).get("id", "")))
+		var encounter_id := String((condition as Dictionary)["encounter_id"])
+		if not encounter_id.is_empty() and not seen_ids.has(StringName(encounter_id)):
+			errors.append("achievements: '%s': condition.encounter_id '%s' — встреча не найдена" % [achievement_id, encounter_id])
+
+
+## База ключа локализации встречи: ID без префикса акта, в верхнем регистре
+## (act1_pikemen -> PIKEMEN; соглашение как ACH_<ID без ach_>).
+func _encounter_key_base(id: StringName) -> String:
+	return String(id).trim_prefix("act1_").to_upper()
+
+
+func _check_encounter_keys(id: StringName, base: String, name_key: String, desc_key: String, errors: Array[String]) -> void:
+	var expected_name := "ENC_" + base + "_NAME"
+	var expected_desc := "ENC_" + base + "_DESC"
+	if name_key != expected_name:
+		errors.append("encounters: '%s': name_key '%s' (ожидался '%s')" % [id, name_key, expected_name])
+	if desc_key != expected_desc:
+		errors.append("encounters: '%s': desc_key '%s' (ожидался '%s')" % [id, desc_key, expected_desc])
+
+
+func _validate_encounter_phase(id: StringName, base: String, phase_index: int, phase_variant: Variant, errors: Array[String]) -> void:
+	if not (phase_variant is Dictionary):
+		errors.append("encounters: '%s': фаза %d должна быть объектом" % [id, phase_index + 1])
+		return
+	var phase: Dictionary = phase_variant
+	var number := phase_index + 1
+	_check_unknown_fields("encounters", "встреча '%s' фаза %d" % [id, number], phase,
+		["name_key", "intro_key", "fen", "clear_xp", "enemy_upgrades", "ai_time_limit_ms"], errors)
+	# Соглашение об именах ключей фазы (интро фазы 1 — ENC_<BASE>_INTRO; далее
+	# ENC_<BASE>_PHASE<N>_INTRO — пример 14.1).
+	var expected_phase_name := "ENC_" + base + "_PHASE" + str(number) + "_NAME"
+	var expected_intro := "ENC_" + base + "_INTRO" if number == 1 else "ENC_" + base + "_PHASE" + str(number) + "_INTRO"
+	if str(phase.get("name_key", "")) != expected_phase_name:
+		errors.append("encounters: '%s' фаза %d: name_key '%s' (ожидался '%s')" % [id, number, phase.get("name_key", ""), expected_phase_name])
+	if str(phase.get("intro_key", "")) != expected_intro:
+		errors.append("encounters: '%s' фаза %d: intro_key '%s' (ожидался '%s')" % [id, number, phase.get("intro_key", ""), expected_intro])
+	# FEN (8 горизонталей, один король каждого цвета, пешки не на 1/8 — 14.1).
+	var fen := str(phase.get("fen", ""))
+	var parsed := GameState.from_fen(fen)
+	if parsed == null:
+		errors.append("encounters: '%s' фаза %d: некорректный FEN '%s'" % [id, number, fen])
+		return
+	if not (phase.get("clear_xp", null) is int) or int(phase.get("clear_xp", 0)) < 0:
+		errors.append("encounters: '%s' фаза %d: clear_xp — целое >= 0" % [id, number])
+	if phase.has("ai_time_limit_ms"):
+		var limit = phase.get("ai_time_limit_ms")
+		if not (limit is int) or int(limit) <= 0:
+			errors.append("encounters: '%s' фаза %d: ai_time_limit_ms — целое > 0" % [id, number])
+	_validate_enemy_upgrades(id, number, phase.get("enemy_upgrades", []), parsed, errors)
+
+
+func _validate_enemy_upgrades(id: StringName, number: int, upgrades_variant: Variant, parsed: GameState, errors: Array[String]) -> void:
+	if not (upgrades_variant is Array):
+		errors.append("encounters: '%s' фаза %d: enemy_upgrades должен быть массивом" % [id, number])
+		return
+	var upgrades: Array = upgrades_variant
+	var by_target: Dictionary = {}
+	for upgrade in upgrades:
+		if not (upgrade is Dictionary):
+			errors.append("encounters: '%s' фаза %d: запись enemy_upgrades должна быть объектом" % [id, number])
+			continue
+		var record: Dictionary = upgrade
+		_check_unknown_fields("encounters", "встреча '%s' фаза %d enemy_upgrade" % [id, number], record,
+			["target", "ability"], errors)
+		var target := str(record.get("target", ""))
+		var ability_id := StringName(str(record.get("ability", "")))
+		if target.is_empty():
+			errors.append("encounters: '%s' фаза %d: enemy_upgrade.target пуст" % [id, number])
+		if ability_id == StringName(""):
+			errors.append("encounters: '%s' фаза %d: enemy_upgrade.ability пуст (target '%s')" % [id, number, target])
+			continue
+		if not abilities.has(ability_id):
+			errors.append("encounters: '%s' фаза %d: способность '%s' отсутствует в abilities.json" % [id, number, ability_id])
+			continue
+		# Врагу разрешены только «боевые» способности (7.1): XP-пассивки, Феникс,
+		# Последний рубеж запрещены.
+		if not bool(abilities[ability_id].get("enemy_allowed", false)):
+			errors.append("encounters: '%s' фаза %d: способность '%s' запрещена врагу (enemy_allowed=false)" % [id, number, ability_id])
+		# Цель существует в FEN фазы + герой способности соответствует типу цели.
+		var target_type := _resolve_target_type(target, parsed)
+		if target_type == StringName(""):
+			errors.append("encounters: '%s' фаза %d: цель '%s' не найдена в FEN фазы" % [id, number, target])
+		else:
+			var ability_hero := StringName(str(abilities[ability_id].get("hero", &"")))
+			if ability_hero != target_type:
+				errors.append("encounters: '%s' фаза %d: способность '%s' (герой '%s') не соответствует цели '%s' (тип '%s')" % [id, number, ability_id, ability_hero, target, target_type])
+		if not by_target.has(target):
+			by_target[target] = []
+		(by_target[target] as Array).append(str(ability_id))
+	# Нет дублей способностей у одной цели.
+	for target in by_target.keys():
+		var seen: Dictionary = {}
+		for ability_string in by_target[target]:
+			if seen.has(ability_string):
+				errors.append("encounters: '%s' фаза %d: дубль способности '%s' у цели '%s'" % [id, number, ability_string, target])
+			seen[ability_string] = true
+
+
+## Тип фигуры цели enemy_upgrade (StringName) или &"" (цель не найдена).
+## Групповая цель (all_pawns…): есть хотя бы одна фигура этого типа. Клеточная
+## (c8/d8/e8/f8…): клетка занята фигурой (14.1).
+func _resolve_target_type(target: String, parsed: GameState) -> StringName:
+	if GROUP_TARGET_TYPES.has(target):
+		var group_type: StringName = GROUP_TARGET_TYPES[target]
+		for uid in parsed.pieces:
+			var piece: PieceState = parsed.pieces[uid]
+			if piece.type == group_type:
+				return group_type
+		return StringName("")
+	if target.length() == 2:
+		var file := target[0].to_lower().unicode_at(0) - "a".unicode_at(0)
+		var rank := int(target[1]) - 1
+		if file >= 0 and file <= 7 and rank >= 0 and rank <= 7:
+			var square := (rank << 3) | file
+			var uid: int = parsed.board[square]
+			if uid != -1:
+				return parsed.pieces[uid].type
+	return StringName("")
+
+
 func _validate_localization(errors: Array[String], warnings: Array[String]) -> void:
 	var referenced: Dictionary = {}  # ключ -> контекст (для ошибок и «лишних»)
 	for hero_id in heroes.keys():
@@ -649,6 +964,25 @@ func _validate_localization(errors: Array[String], warnings: Array[String]) -> v
 			referenced[String(record.get("name_key", ""))] = "подвиг '%s'" % achievement_id
 		if not String(record.get("desc_key", "")).is_empty():
 			referenced[String(record.get("desc_key", ""))] = "подвиг '%s'" % achievement_id
+	# Ключи встреч (M3B): name/desc + ключи каждой фазы (name/intro).
+	for entry in encounters:
+		if not (entry is Dictionary):
+			continue
+		var encounter: Dictionary = entry
+		var encounter_id := StringName(str(encounter.get("id", "")))
+		if String(encounter.get("name_key", "")).is_empty() == false:
+			referenced[str(encounter.get("name_key", ""))] = "встреча '%s'" % encounter_id
+		if String(encounter.get("desc_key", "")).is_empty() == false:
+			referenced[str(encounter.get("desc_key", ""))] = "встреча '%s'" % encounter_id
+		var phases: Variant = encounter.get("phases", [])
+		if phases is Array:
+			for phase in phases:
+				if not (phase is Dictionary):
+					continue
+				if not String(phase.get("name_key", "")).is_empty():
+					referenced[str(phase.get("name_key", ""))] = "встреча '%s' фаза" % encounter_id
+				if not String(phase.get("intro_key", "")).is_empty():
+					referenced[str(phase.get("intro_key", ""))] = "встреча '%s' фаза" % encounter_id
 	for key in referenced.keys():
 		if not localization.has(key):
 			errors.append("ru.csv: отсутствует ключ '%s' (нужен: %s)" % [key, referenced[key]])

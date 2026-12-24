@@ -1,0 +1,22 @@
+{
+  "id": "act1_iron_towers",
+  "act": 1,
+  "tier": "elite",
+  "name_key": "ENC_IRON_TOWERS_NAME",
+  "desc_key": "ENC_IRON_TOWERS_DESC",
+  "ai_profile": "elite",
+  "xp_bonus": 2,
+  "phases": [
+    {
+      "name_key": "ENC_IRON_TOWERS_PHASE1_NAME",
+      "intro_key": "ENC_IRON_TOWERS_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": [
+        {"target": "all_rooks", "ability": "rook_ghost_step"},
+        {"target": "all_rooks", "ability": "rook_bastion"},
+        {"target": "all_pawns", "ability": "pawn_forced_march"}
+      ]
+    }
+  ]
+}

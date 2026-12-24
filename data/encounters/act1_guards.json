@@ -1,0 +1,21 @@
+{
+  "id": "act1_guards",
+  "act": 1,
+  "tier": "regular",
+  "name_key": "ENC_GUARDS_NAME",
+  "desc_key": "ENC_GUARDS_DESC",
+  "ai_profile": "veteran",
+  "xp_bonus": 0,
+  "phases": [
+    {
+      "name_key": "ENC_GUARDS_PHASE1_NAME",
+      "intro_key": "ENC_GUARDS_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": [
+        {"target": "all_knights", "ability": "knight_phantom"},
+        {"target": "c8", "ability": "bishop_crosscut"}
+      ]
+    }
+  ]
+}

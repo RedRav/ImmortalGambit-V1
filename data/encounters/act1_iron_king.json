@@ -1,0 +1,43 @@
+{
+  "id": "act1_iron_king",
+  "act": 1,
+  "tier": "boss",
+  "name_key": "ENC_IRON_KING_NAME",
+  "desc_key": "ENC_IRON_KING_DESC",
+  "ai_profile": "boss",
+  "xp_bonus": 0,
+  "phases": [
+    {
+      "name_key": "ENC_IRON_KING_PHASE1_NAME",
+      "intro_key": "ENC_IRON_KING_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": [
+        {"target": "e8", "ability": "king_double_step"},
+        {"target": "e8", "ability": "king_swap"},
+        {"target": "all_rooks", "ability": "rook_bastion"},
+        {"target": "all_pawns", "ability": "pawn_bayonet"},
+        {"target": "d8", "ability": "queen_knight_star"}
+      ]
+    },
+    {
+      "name_key": "ENC_IRON_KING_PHASE2_NAME",
+      "intro_key": "ENC_IRON_KING_PHASE2_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "ai_time_limit_ms": 1200,
+      "enemy_upgrades": [
+        {"target": "e8", "ability": "king_double_step"},
+        {"target": "e8", "ability": "king_knight_escort"},
+        {"target": "d8", "ability": "queen_knight_star"},
+        {"target": "d8", "ability": "queen_mirror_swap"},
+        {"target": "all_rooks", "ability": "rook_ram"},
+        {"target": "all_rooks", "ability": "rook_ghost_step"},
+        {"target": "all_bishops", "ability": "bishop_glide"},
+        {"target": "all_knights", "ability": "knight_gambit"},
+        {"target": "all_pawns", "ability": "pawn_bayonet"},
+        {"target": "all_pawns", "ability": "pawn_forced_march"}
+      ]
+    }
+  ]
+}

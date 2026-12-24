@@ -8,7 +8,9 @@
 # M2: SpecialMove (любой спецход способностью), SwapApplied (обмен местами),
 #     PhoenixArmed (ферзь взят, возврат запланирован), PhoenixReturned (ферзь
 #     вернулся на первую горизонталь), LastStandTriggered (сняты атакующие).
-# M3 добавит: XpGained, LevelUp, DraftOpened, BossPhaseChanged.
+# M3 добавляет: XpGained, LevelUp, DraftOpened, BossPhaseChanged, DraftResolved,
+#     DraftSkipped (M3B — XpGained/DraftOpened/DraftResolved/DraftSkipped;
+#     LevelUp/BossPhaseChanged — M5/M6).
 class_name GameEvents
 extends RefCounted
 
@@ -27,3 +29,10 @@ const SWAP_APPLIED := &"SwapApplied"
 const PHOENIX_ARMED := &"PhoenixArmed"
 const PHOENIX_RETURNED := &"PhoenixReturned"
 const LAST_STAND_TRIGGERED := &"LastStandTriggered"
+## M3B: прогрессия (5.2/5.3, 13.5 п.5).
+const XP_GAINED := &"XpGained"
+const LEVEL_UP := &"LevelUp"
+const DRAFT_OPENED := &"DraftOpened"
+const BOSS_PHASE_CHANGED := &"BossPhaseChanged"
+const DRAFT_RESOLVED := &"DraftResolved"
+const DRAFT_SKIPPED := &"DraftSkipped"

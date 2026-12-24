@@ -1,0 +1,18 @@
+{
+  "id": "act1_militia",
+  "act": 1,
+  "tier": "regular",
+  "name_key": "ENC_MILITIA_NAME",
+  "desc_key": "ENC_MILITIA_DESC",
+  "ai_profile": "recruit",
+  "xp_bonus": 0,
+  "phases": [
+    {
+      "name_key": "ENC_MILITIA_PHASE1_NAME",
+      "intro_key": "ENC_MILITIA_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": []
+    }
+  ]
+}

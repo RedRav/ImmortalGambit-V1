@@ -577,6 +577,36 @@ func set_hero_abilities(hero_id: StringName, abilities: Array) -> void:
 	recount_pieces_with_abilities()
 
 
+##ADDITIVE grant of a single ability to a hero (draft selection, M3B 5.3):
+##append to heroes[hero].abilities (if not yet present) and to ALL surviving
+##white pieces of the hero's type (future promotions get it through
+##heroes[hero].abilities — rules.gd promotion). Unlike set_hero_abilities,
+##the piece's existing abilities and per_piece usage counters are NOT reset
+##(the new ability has no usage entry = available). The side counter is
+##initialized strictly (side_usage[WHITE][ability] = 1 — as in set_hero_abilities).
+func grant_hero_ability(hero_id: StringName, ability_id: StringName) -> void:
+	var sn := StringName(str(ability_id))
+	if sn == StringName(""):
+		return
+	if not heroes.has(hero_id):
+		heroes[hero_id] = {"xp": 0, "level": 1, "abilities": []}
+	var hero_data: Dictionary = heroes[hero_id]
+	var hero_abilities: Array = hero_data.get("abilities", [])
+	if not hero_abilities.has(sn):
+		hero_abilities.append(sn)
+		hero_data["abilities"] = hero_abilities
+	for uid in pieces:
+		var piece: PieceState = pieces[uid]
+		if piece.color != C.WHITE or not piece.alive or piece.type != hero_id:
+			continue
+		if not piece.abilities.has(sn):
+			piece.abilities.append(sn)
+	if not side_usage.has(C.WHITE):
+		side_usage[C.WHITE] = {}
+	(side_usage[C.WHITE] as Dictionary)[sn] = 1
+	recount_pieces_with_abilities()
+
+
 ## Точечная выдача способностей фигуре (чёрные/настройка стадии): target —
 ## КЛЕТКА (0..63), если она занята фигурой, иначе UID фигуры. Семантика
 ## per_piece/per_side — как в set_hero_abilities (счётчик стороны — цвет фигуры).

@@ -1,0 +1,22 @@
+{
+  "id": "act1_shadow_court",
+  "act": 1,
+  "tier": "regular",
+  "name_key": "ENC_SHADOW_COURT_NAME",
+  "desc_key": "ENC_SHADOW_COURT_DESC",
+  "ai_profile": "veteran",
+  "xp_bonus": 0,
+  "phases": [
+    {
+      "name_key": "ENC_SHADOW_COURT_PHASE1_NAME",
+      "intro_key": "ENC_SHADOW_COURT_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": [
+        {"target": "all_knights", "ability": "knight_circus"},
+        {"target": "d8", "ability": "queen_mirror_swap"},
+        {"target": "f8", "ability": "bishop_leap"}
+      ]
+    }
+  ]
+}

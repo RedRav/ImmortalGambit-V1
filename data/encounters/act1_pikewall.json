@@ -1,0 +1,21 @@
+{
+  "id": "act1_pikewall",
+  "act": 1,
+  "tier": "regular",
+  "name_key": "ENC_PIKEWALL_NAME",
+  "desc_key": "ENC_PIKEWALL_DESC",
+  "ai_profile": "veteran",
+  "xp_bonus": 0,
+  "phases": [
+    {
+      "name_key": "ENC_PIKEWALL_PHASE1_NAME",
+      "intro_key": "ENC_PIKEWALL_INTRO",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "clear_xp": 3,
+      "enemy_upgrades": [
+        {"target": "all_pawns", "ability": "pawn_forced_march"},
+        {"target": "d8", "ability": "queen_knight_star"}
+      ]
+    }
+  ]
+}
