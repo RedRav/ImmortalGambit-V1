@@ -4,13 +4,15 @@
 
 ## Текущее состояние
 
-- **Следующий этап:** M5 — «Слой забега» (`prompts/M5_run_layer.md`).
-- **Принято этапов:** 6 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`).
-- **Последний зелёный прогон тестов:** 2026-12-24 — `187 passed, 0 failed`
-  (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0, ~43s;
-  с `-- --full` — тоже `187 passed, 0 failed`, включая perft глубины 4, ~260s;
+- **Следующий этап:** M6A — «UI-оболочка» (`prompts/M6A_ui_shell.md`).
+- **Принято этапов:** 6 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`). M5 — код готов, ожидает приёмки (коммит `0bf617c`).
+- **Последний зелёный прогон тестов:** 2026-12-24 — `215 passed, 0 failed`
+  (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
+  с `-- --full` — тоже `215 passed, 0 failed`, включая perft глубины 4;
   валидатор `tools/validate_content.gd` — exit 0: 6 героев / 30 способностей /
-  11 подвигов / 11 встреч / 134 ключа локализации).
+  11 подвигов / 11 встреч / 134 ключа локализации; CLI-симулятор
+  `tools/simulate_run.gd --seeds=1..20` × 4 конфигурации — exit 0, 80/80
+  забегов завершены, 0 ошибок).
 
 ## Этапы
 
@@ -22,7 +24,7 @@
 | M3A | `prompts/M3A_data_and_meta.md` | принят | `47c5a63` | Данные (heroes/abilities/achievements/ru.csv), валидатор, Profile, движок подвигов, ProfileService, 39 тестов |
 | M3B | `prompts/M3B_progression_encounters.md` | принят | `be19e0f` | Прогрессия (XpSystem, DraftService), 11 встреч акта I (данные+валидация), +34 теста |
 | M4 | `prompts/M4_ai.md` | принят | `75311c3` | ИИ: профили/evaluator/search/AIService (7.2/8.1–8.5), фикс swap-отката, 13 тестов, замеры (balance_report.md) |
-| M5 | `prompts/M5_run_layer.md` | не начат | — | — |
+| M5 | `prompts/M5_run_layer.md` | ожидает приёмки | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
 | M6A | `prompts/M6A_ui_shell.md` | не начат | — | — |
 | M6B | `prompts/M6B_ui_map_battle.md` | не начат | — | — |
 | M6C | `prompts/M6C_ui_overlays_results.md` | не начат | — | — |
@@ -413,7 +415,158 @@
   через PowerShell `Select-Object`/`Select-String` даёт ложный `Exit code: 1` —
   проверять `$LASTEXITCODE` напрямую.
 
-(Далее заполняется по мере реализации: API `RunState`/`SaveService`/`EncounterRunner`, формат `battle_snapshot`.)
+**M5 (слой забега, `core/run/`, `autoload/SaveService.gd`, `tools/simulate_run.gd`):**
+
+- **`RunState` (`core/run/run_state.gd`, class_name, RefCounted):** состояние
+  забега (10.4/14.3). `new_run(run_seed)` — 16 узлов (`MapGenerator.generate`),
+  6 героев `{xp: 0, level: 1, abilities: []}` (способности выдаёт
+  `prepare_stage` из профиля), `seed_value`, `draft_counter`, `run_stats`/
+  `encounter_stats`, пустой `battle_snapshot`. Версии: `VERSION = 1`;
+  `RESULT_WON`/`RESULT_LOST`; frontier-модель (10.4): `enter_node(id)` —
+  прочие available → unvisited («назад нельзя»); `complete_node(id)` — дети →
+  available, сиблинги этажей ≤ текущего → unvisited, узел tier==boss →
+  finished won; `get_available_nodes`/`get_node`/`get_current_node`/
+  `is_finished`/`mark_finished(result)`/`clear_battle_snapshot`/`clone`.
+  `to_dict()/from_dict(data)` — JSON-совместимый round-trip (версию НЕ
+  проверяет — это делает SaveService). Поля: `nodes` (id → {id/floor/index/
+  tier/state/next/encounter_id}), `encounter_assignments` (String → String),
+  `visited_path`, `current_node_id` (String `""` — отклонение от «-1» промпта),
+  `heroes` (String → {xp/level/abilities}), `battle_snapshot`. Отклонение:
+  `run_stats` дублируется на верхнем уровне `to_dict` (переживает очистку
+  снимка после итогов) И внутри `battle_snapshot` (14.3).
+- **`MapGenerator` (`core/run/map_generator.gd`, class_name, статический):**
+  `generate(seed_value) -> {"nodes": [{id, floor, index, tier, next: [ids]}]}`
+  (10.1–10.3): этажи `[1, 3, 4, 4, 3, 1]`, id `f<этаж>_<индекс>`, tier: этаж 3
+  (индексы 1–2) — elite, этаж 5 — boss, остальные regular. Детерминизм:
+  `map_rng = hash("%d|%s" % [seed, "map"])` (локальный RNG, глобальный randi()
+  запрещён). Рёбра (10.2): шаги 1–3 (базовые) → ФИКС-ПРОХОД инварианта
+  «2–3 исходящих» (минимальный валидный таргет; окно исчерпано → перенос
+  ребра-донора d<i на j0±1) → шаг 4 (доп. рёбра p=0.45, только добавление,
+  cap 3) → шаг 5 (этаж 0 → все узлы этажа 1; этаж 4 → босс). Инварианты:
+  входящие ≥ 1 (кроме старта), исходящие ≥ 1 (кроме босса), достижимость из
+  старта и к боссу, монотонность, этажи 1–3: 2–3 исходящих. Отклонение:
+  «2–3 варианта» математически недостижимо для n≥m (нижняя граница
+  max(0, n−m+1) узлов степени 1) — генератор максимизирует варианты;
+  фактический профиль: этаж 0 → 3, этаж 1 → 2–3, этаж 2 (4→4) → ровно 1 хвост
+  (2,2,2,1), этаж 3 (4→3) → ровно 2 хвоста (2,2,1,1), этаж 4 → по 1, босс → 0.
+  Тесты проверяют документированные нижние границы. ЧИСТЫЙ КЛАСС (без
+  контента/autoload-ов).
+- **`EncounterPicker` (`core/run/encounter_picker.gd`, class_name, статический):**
+  `assign_encounters(seed_value, map) -> {node_id: encounter_id}` (7.3–7.4).
+  Пулы захардкожены по 7.3 (POOL_REGULAR 4 / POOL_VETERAN 3 / POOL_ELITE 2;
+  ContentDB не нужен). Алгоритм: этаж 0 — `act1_militia`; этажи 1–2 — ОБЩИЙ
+  отложенный мешок regular-пула, при исчерпании перетасовка БЕЗ встреч
+  текущего этажа (этаж 2 = все 4 regular; внутри этажа без повторов);
+  этаж 3 — узлы tier==elite → перестановка elite-пула, остальные → veteran;
+  этаж 4 — очередь [неиспользованный veteran] + regular-перестановка + militia
+  (filler, defensive — при текущих пулах не срабатывает); этаж 5 —
+  `act1_iron_king`. Детерминизм: `encounter_rng = hash("%d|%s" % [seed,
+  "encounter"])`; обход узлов — по возрастанию index. Назначение фиксируется
+  при создании забега и живёт в `encounter_assignments` (run.json).
+- **`EncounterRunner` (`core/run/encounter_runner.gd`, class_name, RefCounted):**
+  драйвер боя (4.3/5.2–5.3/9.1/13.8/14.3). `_init(profile)` — профиль
+  duck-typed (`get_unlocked_for_hero`/`evaluate_event`/
+  `drain_unlock_notifications`; null → черновики пропускаются).
+  `prepare_stage(run_state, encounter_id, stage_index, content,
+  carry_stats=null) -> GameState` — GameState из phase FEN + способности
+  героев (run_state.heroes) + `enemy_upgrades` (ГРУППИРОВКА по цели — один
+  `set_piece_abilities` на фигуру, т.к. выдача ЗАМЕНЯЕТ список; цели: клетка
+  или `all_*` — только ЧЁРНЫЕ фигуры; `piece.square`, НЕ uid) + параметры
+  стадии (ply/лимит 100/повторы — заново) + battle_snapshot. `carry_stats` —
+  переносимая статистика встречи (фаза 2 босса/восстановление: white_losses и
+  promoted_to_queen НАКАПЛИВАЮТСЯ). `after_move(run_state, stage, events)` —
+  взятия (RunStats + `evaluate_event("white_capture")`; чёрный берёт белого —
+  EncounterStats + `queen_captured_count`) и превращения (белое — RunStats;
+  чёрное — статистика забега НЕ меняется). `finish_stage(run_state, stage,
+  content, pick_policy=Callable()) -> {outcome: "stage_advance"|"encounter_won"|
+  "run_lost", next_stage_index, unlocks, resolved_drafts, xp_events}` —
+  порядок 13.8: XP (`award_victory`: clear_xp фазы; xp_bonus ТОЛЬКО финальной
+  стадии) → синхронизация героев → подвиг `encounter_won` (ТОЛЬКО финальная
+  стадия; босс — вложенный контекст `boss {white_piece_counts,
+  queen_captured_count}` с позицией ФИНАЛА) → drain уведомлений → черновики →
+  `complete_node` (черновики ДО complete_node — сид использует current_node_id,
+  9.1). `STATUS_BLACK_WON` (мат И ЛЮБАЯ ничья — 4.3) → `mark_finished("lost")`.
+  `resolve_pending_drafts(run_state, stage, content, pick_policy) -> Array` —
+  очередь pending_drafts (HERO_ORDER); кандидаты = открытые MINUS взятые;
+  `draft_seed(run_seed, current_node_id, stage_index, draft_counter,
+  unlocked)`; `draft_counter += 1` на КАЖДЫЙ черновик (включая пропуск).
+  `restore_stage(run_state, content) -> GameState` — из battle_snapshot (14.3:
+  «Продолжить» — с начала ТЕКУЩЕЙ фазы): откат героев/run_stats/draft_counter
+  к снимку + prepare_stage с переносом статистики. `ai_seed_for(run_seed) =
+  hash("%d|%s" % [seed, "ai"])`. ЧИСТЫЙ КЛАСС (без autoload-ов/сцен).
+- **`battle_snapshot` (14.3; пишется `prepare_stage` на входе в узел и в
+  начале КАЖДОЙ стадии, включая фазу 2 босса):** `{encounter_id: String,
+  stage_index: int, heroes: {String → {xp, level, abilities: [String]}},
+  ai_seed: int, encounter_stats: {...}, run_stats: {...}, draft_counter: int}`.
+  `draft_counter` добавлен (отклонение): детерминизм сидов черновиков при
+  восстановлении (5.3). `JSON.parse` возвращает float для чисел — потребители
+  (`restore_stage`/`from_dict`) приводят типы сами (int()).
+- **`SaveService` (autoload, РЕАЛИЗАЦИЯ):** `user://run.json` (14.3; один слот
+  в MVP). `save_run(run_state) -> bool` — атомарно (run.json.tmp → rename;
+  ошибка записи/rename — старый файл не повреждается, tmp удаляется).
+  `load_run() -> RunState|null` — нет файла → null; повреждён (не-JSON / корень
+  не объект) → rename `run.corrupt.<timestamp>.json` (коллизия → `_2`) + null;
+  `version != RunState.VERSION` → понятное сообщение + null, БЕЗ переименования
+  (файл может прочитать будущая версия). `delete_run()`; `finish_run(run_state)`
+  = save с флагом finished; `has_run()`; `set_run_path_for_tests(path)`.
+  run.json НЕ зависит от profile.json (разные файлы).
+- **`Rules.refresh_outcome(state, events=[])` (АДДИТИВНО к M1–M4):** публичный
+  перепроверка исхода после ВНЕШНЕГО изменения состояния не через `apply_move`
+  (выдача способности из черновика ПОСЛЕ хода: карта атак меняется доп.
+  атаками, но status устаревает — чёрные могут потерять все ходы при
+  status=ONGOING). Повторения НЕ пересчитываются (позиция уже учтена в
+  `apply_move`), триггеры не переигрываются (счётчики авторитетны). Нужен
+  симулятору (и будущему UI-цикла боя).
+- **`RunSimulator` (`core/run/run_simulator.gd`, class_name, RefCounted) +
+  `tools/simulate_run.gd` (CLI):** полный цикл забега (15.6–15.7):
+  `RunSimulator.new(content, profile=null, save_service=null,
+  ai_params_override={})` — зависимости внедряются (profile/save duck-typed;
+  override: node_budget/quiescence/max_depth/time_limit_ms — быстрый режим
+  тестов). `simulate_run(run_seed, policy, opts={}) -> {won, stages, moves,
+  nodes_visited, achievements, errors, finish_result, last_end_reason,
+  captures, queen_captured, promotions, last_encounter_white_losses}`.
+  Политики белых: `random` — равномерно по легальным (`sim_rng = hash(seed,
+  "sim")`); `greedy` — 1-ply с ПОЛНОЙ оценкой `Evaluator` (оценка с точки
+  зрения ЧЁРНЫХ, берётся со знаком минус; статусные ходы ±MATE_SCORE; ничьи —
+  первый легальный в порядке генерации). Узлы: greedy — сначала elite, затем
+  меньший index.
+  Черновики: greedy — первая карта. Чёрные — `Search` (params_for ai_profile
+  встречи + overrides; `ai_seed = hash(run_seed, "ai")`; лимиты:
+  `ai_time_limit_ms` фазы иначе DEFAULT 1500; encounter_id в limits).
+  Сохранения: вход в узел + начало каждой стадии + после встречи + итог.
+  Статистика профиля: runs_started/runs_finished/runs_won/bosses_defeated.
+  CLI: `--seeds=a..b|N`, `--policy=random|greedy`, `--profile=new|full`
+  (new — 18 способностей/0 подвигов; full — все подвиги открыты),
+  `--sandbox` (по умолчанию; `user://test_sim_*`, уборка после)/`--no-sandbox`
+  (реальные пути); exit 0 (все прогоны завершены, ошибок нет)/1. ВНИМАНИЕ:
+  файлы песочницы общие — два одновременно запущенных симулятора конфликтуют
+  (профиль «просачивается»); запускать последовательно.
+- **Тесты (группа `run`, `-- --filter=test_run`; всего 28):**
+  `tests/test_run_map.gd` (2 теста × 1000 сидов: инварианты карты —
+  размеры/монотонность/входящие/исходящие-нижние-границы/достижимость/
+  детерминизм; правила picker'а — этажи 0/5 фиксированы, этаж 2 = все 4
+  regular, внутриэтажные без повторов, elite-узлы → elite-пул, детерминизм);
+  `tests/test_run_battle.gd` (15: RunState new_run/переходы/round-trip/
+  негативные пути; prepare_stage — группировка upgrades (ладья/пешки),
+  militia; порядок победы — elite-разблокировка ДО черновиков (кастомный
+  контент); фазы босса + подвиги по финальной позиции; snapshot restore
+  (текущая фаза, не вся встреча); `ach_queen_fallen` ± Феникс (сценарий
+  взятия ферзя + возврата на a1); поражение сохраняет профиль; превращения
+  (белое — статистика, чёрное — нет); быстрый симулятор (new + full,
+  детерминизм, реальные user:// не тронуты)); `tests/test_run_save.gd`
+  (11: round-trip to_dict (нормализация JSON-float), перезапись + нет .tmp,
+  ошибка записи сохраняет старый файл, corrupt → rename (не-JSON / корень не
+  объект), версия → null БЕЗ rename, нет файла → null, delete, флаг finished,
+  battle_snapshot переживает round-trip, независимость от profile.json).
+  Пути: `user://test_run_*`/`test_sim_*` (уборка в `_teardown`/`_cleanup`).
+- **Грабли Godot 4.8 (новые, M5):** `set_piece_abilities(target)`: target
+  0..63 с занятой клеткой = КЛЕТКА, иначе UID — bare uid < 64 молча апгредил
+  бы фигуру на `board[uid]` (передавать `piece.square`). FEN: первое поле =
+  8-я горизать (`P7/8/...` — пешка НА a8 → «pawn on rank 8»). `JSON.parse` →
+  float для всех чисел (round-trip сравнение — с нормализацией). Хелперы,
+  возвращающие Variant — `var x :=` не выводится (явный `: Variant`).
+  Статус устаревает после выдачи способностей вне apply_move —
+  `Rules.refresh_outcome`.
 
 ## Открытые вопросы к человеку
 
@@ -422,6 +575,57 @@
 ## Журнал
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
+
+### 2026-12-24 — M5 «Слой забега» (ожидает приёмки, коммит `0bf617c`)
+
+**Сделано** (по `prompts/M5_run_layer.md`; подробности контрактов — в разделе «Контракты» выше, подраздел M5):
+
+- **`core/run/run_state.gd` (RunState):** состояние забега (10.4/14.3): `new_run(seed)` — 16 узлов + 6 героев `{xp:0, level:1, abilities:[]}`; frontier-модель (`enter_node` — «назад нельзя»; `complete_node` — дети available, сиблинги demoted, босс → finished won); `to_dict/from_dict` (version 1, round-trip); `run_stats`/`encounter_stats`/`draft_counter`/`battle_snapshot`; `clone`. Отклонения: `current_node_id` — String `""` (не «-1» промпта); `run_stats` дублируется на верхнем уровне `to_dict` (переживает очистку снимка после итогов).
+- **`core/run/map_generator.gd` (MapGenerator):** `generate(seed)` — этажи `[1,3,4,4,3,1]`, 16 узлов, id `f<этаж>_<индекс>`, tier по этажу; инварианты 10.2 (монотонность, входящие ≥ 1, достижимость, этажи 1–3: 2–3 исходящих); фикс-проход + доп. рёбра (p=0.45, cap 3) + явные соединения; `map_rng = hash(seed, "map")`. Отклонение: «2–3 варианта» недостижимо для n≥m — генератор максимизирует варианты (нижняя граница max(0, n−m+1) узлов степени 1); см. открытые вопросы.
+- **`core/run/encounter_picker.gd` (EncounterPicker):** `assign_encounters(seed, map)` — 11 встреч на 16 узлов по 7.3–7.4: этаж 0 — militia; этажи 1–2 — общий мешок regular с перетасовкой БЕЗ встреч текущего этажа (этаж 2 = все 4 regular); этаж 3 — elite-узлы → elite-пул, остальные → veteran; этаж 4 — [неиспользованный veteran] + regular + militia (filler); этаж 5 — босс; `encounter_rng = hash(seed, "encounter")`. Пулы захардкожены (7.3) — контент не нужен.
+- **`core/run/encounter_runner.gd` (EncounterRunner):** драйвер боя (4.3/5.2–5.3/9.1/13.8/14.3): `prepare_stage` (FEN фазы + способности героев + enemy_upgrades ГРУППИРОВКОЙ по цели + параметры стадии + battle_snapshot), `after_move` (взятия/превращения → статистика + подвиг `white_capture`), `finish_stage` → `{outcome: stage_advance|encounter_won|run_lost, ...}` (порядок 13.8: XP → подвиги (босс — финальная фаза, вложенный ctx `boss {white_piece_counts, queen_captured_count}` с позицией финала) → drain → черновики → complete_node), `resolve_pending_drafts` (draft_counter += 1 на каждый, включая пропуск), `restore_stage` (из снимка — ТЕКУЩАЯ фаза), `ai_seed_for`. Профиль duck-typed (null → черновики пропускаются); чистый класс.
+- **`autoload/SaveService.gd` (РЕАЛИЗАЦИЯ):** `user://run.json` — `save_run` атомарно (tmp → rename; ошибка — старый файл цел); `load_run` → RunState|null (corrupt → rename `run.corrupt.<ts>.json` + null; версия ≠ 1 → null БЕЗ rename); `delete_run`/`finish_run`/`has_run`; `set_run_path_for_tests`. Не зависит от profile.json.
+- **`core/rules/rules.gd` (АДДИТИВНО):** `refresh_outcome(state, events=[])` — перепроверка исхода после внешнего изменения состояния не через `apply_move` (черновик выдал способность после хода — карта атак изменилась, status устарел: иначе «чёрные без ходов при status=0»). Повторения не пересчитываются, триггеры не переигрываются.
+- **`core/run/run_simulator.gd` (RunSimulator) + `tools/simulate_run.gd` (CLI):** полный цикл забега (15.6–15.7): зависимости внедряются; политики random (равномерно, `sim_rng = hash(seed, "sim")`) и greedy (1-ply с полной оценкой `Evaluator` — апгрейд с capture-greedy: старая политика гоняла коня b1 по кругу → 0/10 побед, забеги застревали на узле 1); чёрные — `Search` (реальные профили/лимиты, `ai_seed = hash(seed, "ai")`); сохранения на входе в узел + начале стадии + после встречи + итог; статистика профиля runs_started/runs_finished/runs_won/bosses_defeated. CLI: `--seeds=a..b|N`, `--policy`, `--profile=new|full`, `--sandbox` (по умолчанию) /`--no-sandbox`; exit 0/1.
+- **Тесты (группа `run`, +28, итого 215):** `test_run_map.gd` (2 × 1000 сидов: инварианты карты + правила picker'а), `test_run_battle.gd` (15: RunState, подготовка стадии, порядок победы (elite-разблокировка ДО черновиков), фазы босса + подвиги по финальной позиции, snapshot restore (текущая фаза), `ach_queen_fallen` ± Феникс, поражение сохраняет профиль, превращения, быстрый симулятор (new+full, детерминизм, реальные user:// целы)), `test_run_save.gd` (11: round-trip, атомарность, corrupt → rename, версия → null без rename, delete, finish-флаг, снимок, независимость от profile.json).
+
+**Как проверено:**
+
+- `godot --headless --path . --script res://tests/run_tests.gd` → **215 passed, 0 failed** (exit 0).
+- `-- --full` → **215 passed, 0 failed** (exit 0, deep perft — ядро правил не менялось, кроме аддитивного `refresh_outcome`).
+- `-- --filter=test_run` → 28 passed (map 2 + battle 15 + save 11).
+- `tools/validate_content.gd` → exit 0 (6/30/11/11/134) — данные M5 не затрагивает.
+- CLI-симулятор (реальные AI/данные): `--seeds=1..20 --policy=random --profile=new` → exit 0, 20/20, 0 ошибок, 35.7 c; `--profile=full` → exit 0, 20/20, 35.5 c; `--policy=greedy` new → exit 0, 20/20, 629.6 c (узлы до 3); greedy full → exit 0, 20/20, 490.9 c. Win-rate 0/20 во всех конфигурациях — допустимо по 15.6; детали/исходы/рычаги — `docs/balance_report.md` (раздел M5).
+- Реальные `user://run.json`/`profile.json` не затрагиваются тестами (`test_real_user_files_untouched`); песочницы `test_run_*`/`test_sim_*` убираются.
+
+**Найденные баги/нюансы (выучены):**
+
+- **`set_piece_abilities`: target 0..63 с занятой клеткой = КЛЕТКА**, иначе UID — bare uid < 64 молча апгредил бы фигуру на `board[uid]` (encounter_runner передавал uid → апгрейд «не той» фигуры; фикс: `piece.square`).
+- **FEN: первое поле = 8-я горизать** — `P7/8/...` = пешка НА a8 → «pawn on rank 8» (тест-FEN белого превращения был задом наперёд).
+- **`JSON.parse` → float для всех чисел**: `from_dict` приводит int явно, а `battle_snapshot` хранится как есть (потребители приводит сами) — строгое round-trip сравнение требует нормализации float→int (тест).
+- **Устаревший статус после черновиков**: выдача способности после `apply_move` меняет карту атак (доп. атаки способностей), но status остаётся ONGOING → чёрные могут потерять все ходы при status=0. Фикс: `Rules.refresh_outcome` после `resolve_pending_drafts`.
+- **Подвиги копятся между прогонами** (мета-прогрессия): в отчётах симулятора — только НОВЫЕ разблокировки; два одновременно запущенных симулятора — конфликт общих файлов песочницы (замечено на практике; запускать последовательно).
+- **Процессы-сироты (повтор урока M4):** 10-сидовый greedy-прогон эпохи INF_SCORE висел (ошибка компиляции → `quit()` не достигался); снят через tasklist перед коммитом.
+- Ловушки тест-позиций: FEN пата/превращения требует правильной стороны хода и регистра фигур; «Феникс» возвращает ферзя на первую свободную клетку 1-й горизонтали (a1) — сценарий взятия ферзя строился вокруг этого.
+
+**Решения (зафиксированы):**
+
+- **Карта:** «2–3 варианта следующего узла» — нижняя граница max(0, n−m+1) узлов степени 1 (математически: строгая монотонность + входящие ≥ 1 при n≥m); генератор максимизирует варианты (добавление + перенос рёбер); фактический профиль: этаж 0 → 3, этаж 1 → 2–3, этаж 2 (4→4) → ровно 1 хвост (2,2,2,1), этаж 3 (4→3) → ровно 2 хвоста (2,2,1,1), этаж 4 → по 1, босс → 0. Тесты проверяют документированные нижние границы. Открытый вопрос — см. ниже.
+- **Picker:** пулы захардкожены по 7.3 (детерминированно и тестируемо; ContentDB не нужен); этажи 1–2 — общий мешок с исключением текущего этажа при перетасовке; militia — filler (защитная ветка, при текущих пулах не срабатывает).
+- **EncounterRunner:** `evaluate_event("encounter_won")` — ТОЛЬКО финальная стадия (босс — вложенный ctx с позицией финала); черновики ДО `complete_node` (сид использует current_node_id, 9.1); `draft_counter` в battle_snapshot (отклонение: детерминизм сидов при восстановлении); чёрное превращение — статистика забега не меняется.
+- **RunState:** `current_node_id` — String `""` (отклонение от «-1» промпта — JSON-friendly); `run_stats` на верхнем уровне to_dict (отклонение: переживает очистку снимка после итогов; также внутри снимка по 14.3).
+- **Greedy-политика:** 1-ply с полной `Evaluator.evaluate` (переиспользует протестированный код M4, без новой шахматной логики); статусные ходы ±MATE_SCORE; ничьи — первый легальный в порядке генерации (детерминизм).
+- **SaveService:** версия ≠ 1 → null БЕЗ переименования (файл может прочитать будущая версия); corrupt → rename (игра не теряет «след»).
+- **Симулятор:** зависимости внедряются (content/profile/save/AI-override); результат включает диагностику для balance_report (captures/queen_captured/promotions/last_end_reason/last_encounter_white_losses).
+- Числа 7.2/7.3/7.4 НЕ менялись (замеры M4 в силе; симуляции подтверждают работу таймера 1500 мс).
+
+**Открытые вопросы (к приёмке M5):**
+
+- **Карта:** «2–3 варианта следующего узла» недостижимо для n≥m при строгой монотонности + входящие ≥ 1 (нижняя граница = max(0, n−m+1) узлов степени 1; этаж 2 (4→4) — ровно 1 хвост). Варианты: (а) принять ослабление (спека: «столько вариантов, сколько возможно; нижняя граница — как задокументировано»); (б) изменить инварианты (рёбра в пределах этажа / ослабить монотонность). Сейчас — (а): генератор максимизирует варианты, тесты проверяют нижние границы. Ваша реакция.
+- **`midrun_white.json`** (фикстура boss-баланса, 15.6) — отложен до M8? (win-rate 0/20 в симуляторе: политики белых — дымовой тест, а не оптимальная игра; для честного boss-баланса нужна более сильная белая сторона.)
+- Отклонения (`current_node_id` = `""`, top-level `run_stats`, `draft_counter` в снимке) — если какую трактовку нужно иначе, скажите на приёмке.
+
+**Дальше:** приёмка M5 → M6A — «UI-оболочка» (`prompts/M6A_ui_shell.md`): boot/меню/настройки. Слой забега готов к интеграции (RunState/EncounterRunner/SaveService — без зависимостей от сцен; `refresh_outcome` понадобится UI-циклу боя после ходов с черновиками).
 
 ### 2026-12-24 — M4 «ИИ» (принят, коммит `75311c3`)
 
