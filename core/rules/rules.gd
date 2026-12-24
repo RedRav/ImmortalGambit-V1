@@ -493,12 +493,15 @@ static func _undo_in_place(state: GameState, undo: Dictionary) -> void:
 	state.board[int(undo["from"])] = int(undo["piece_uid"])
 	piece.square = int(undo["from"])
 	# Обмен: вернуть фигуры на исходные клетки (порядок не важен — клетки разные).
+	# ВАЖНО: apply поменял клетки МЕСТАМИ (piece.square=to, target.square=from),
+	# поэтому откат восстанавливает square ИНВЕРТНО: piece->from, target->to
+	# (иначе piece.square расходился с board — каскад мусора в генерации ходов).
 	if int(undo["swap_target_uid"]) != -1:
 		var target: PieceState = state.pieces[int(undo["swap_target_uid"])]
 		state.board[int(undo["to"])] = int(undo["swap_target_uid"])
 		state.board[int(undo["from"])] = int(undo["piece_uid"])
-		piece.square = int(undo["to"])
-		target.square = int(undo["from"])
+		piece.square = int(undo["from"])
+		target.square = int(undo["to"])
 	if bool(undo["promoted"]):
 		piece.type = undo["piece_type_before"]
 		piece.usage = undo["piece_usage_before"]
