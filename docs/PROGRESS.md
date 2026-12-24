@@ -4,13 +4,14 @@
 
 ## Текущее состояние
 
-- **Следующий этап:** M3B — «Прогрессия и встречи» (`prompts/M3B_progression_encounters.md`).
+- **Следующий этап:** M4 — «ИИ» (`prompts/M4_ai.md`).
 - **Принято этапов:** 4 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`).
-- **Последний зелёный прогон тестов:** 2026-12-24 — `140 passed, 0 failed`
-  (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0, ~15s;
-  с `-- --full` — тоже `140 passed, 0 failed`, включая perft глубины 4, ~262s;
+  M3B реализован (коммит `be19e0f`) и ожидает приёмки.
+- **Последний зелёный прогон тестов:** 2026-12-24 — `174 passed, 0 failed`
+  (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
+  с `-- --full` — тоже `174 passed, 0 failed`, включая perft глубины 4;
   валидатор `tools/validate_content.gd` — exit 0: 6 героев / 30 способностей /
-  11 подвигов / 88 ключей локализации).
+  11 подвигов / 11 встреч / 134 ключа локализации).
 
 ## Этапы
 
@@ -20,7 +21,7 @@
 | M1 | `prompts/M1_chess_core.md` | принят | `0fc3196` | Ядро правил: состояние, генерация/применение ходов, FEN, perft, 25 тестов |
 | M2 | `prompts/M2_abilities.md` | принят | `d9a3a7b` | Реестр 30 способностей, хуки правил, 72 теста способностей |
 | M3A | `prompts/M3A_data_and_meta.md` | принят | `47c5a63` | Данные (heroes/abilities/achievements/ru.csv), валидатор, Profile, движок подвигов, ProfileService, 39 тестов |
-| M3B | `prompts/M3B_progression_encounters.md` | не начат | — | — |
+| M3B | `prompts/M3B_progression_encounters.md` | реализован (ожидает приёмки) | `be19e0f` | Прогрессия (XpSystem, DraftService), 11 встреч акта I (данные+валидация), +34 теста |
 | M4 | `prompts/M4_ai.md` | не начат | — | — |
 | M5 | `prompts/M5_run_layer.md` | не начат | — | — |
 | M6A | `prompts/M6A_ui_shell.md` | не начат | — | — |
@@ -228,7 +229,104 @@
   system()`. CSV-переводы: строки `KEY,VALUE` (запятая, не `=`); заголовок
   `keys,ru`.
 
-(Далее заполняется по мере реализации: API `DraftService`/`RunState`/`SaveService`, формат `battle_snapshot`.)
+**M3B (прогрессия и встречи, `core/rules/xp_system.gd`, `core/run/draft_service.gd`, `data/encounters/`):**
+
+- **`XpSystem` (`core/rules/xp_system.gd`, class_name, RefCounted, статический):**
+  ЧИСТЫЙ ЛИСТ — зависит только от GameState/PieceState/GameEvents/constants (НЕ от
+  Rules — иначе цикл; надбавки за взятие считает AbilitySystem.on_capture_xp, их
+  суммой управляет Rules.apply_move). Константы: `HERO_ORDER = [king, queen, rook,
+  bishop, knight, pawn]` (порядок очереди при одновременном повышении, 5.2),
+  `XP_THRESHOLDS = [0, 6, 16, 30]`, `MAX_XP = 30`, `DEFAULT_CLEAR_XP = 3`.
+  API: `level_for_xp(xp) -> int` (максимальный порог ≤ XP, 1–4);
+  `add_xp(state, hero_id, amount, events) -> {hero, gained, old_xp, new_xp,
+  old_level, new_level, drafted}` (XP не обнуляется при повышении; cap 30 —
+  сверх не накапливается; `amount <= 0` — no-op БЕЗ создания записи героя;
+  `pending_drafts` += {hero, level} за КАЖДЫЙ новый уровень по возрастанию +
+  события XpGained (один раз, если gained > 0) и DraftOpened (по одному на
+  уровень)); `award_victory(state, ctx, events)` (state — ПОСЛЕ стадии: доска
+  определяет выживших; ctx: `clear_xp` (по умолчанию 3), `xp_bonus` (по
+  умолчанию 0, ТОЛЬКО при `is_final_stage`), `is_final_stage` (по умолчанию
+  true); clear_xp всем + 1 за выживание героям с живой белой фигурой на доске;
+  начисление в HERO_ORDER); `surviving_heroes(state) -> Array[StringName]`.
+- **`DraftService` (`core/run/draft_service.gd`, class_name, RefCounted,
+  instance-based):** НЕ импортирует ProfileService/сцены/autoload-ы.
+  `new(content)` / `set_content(content)` — хранит только пулы героев
+  (`ability_pool` из контента; статичны). `unlocked_ids`/`taken_ids` —
+  per-call, НЕ кэшируются (13.7: открытые способности передаёт вызывающий код
+  в момент формирования каждого черновика — в бою ProfileService.
+  get_unlocked_for_hero). API: `pool_for(hero_id) -> Array`;
+  `get_candidates(hero_id, unlocked_ids, taken_ids) -> Array[StringName]`
+  (открытые, не взятые; порядок пула); static `taken_for_hero(state, hero_id)`;
+  static `select_cards(candidates, rng_seed) -> Array[StringName]` (≤ 3 — все;
+  > 3 — 3 разные по сиду, В ПОРЯДКЕ ПУЛА); static `draft_seed(run_seed,
+  node_id, stage_index, draft_counter, unlocked_ids) -> int` (= hash
+  "run_seed,draft,node_id,stage_index,draft_counter,signature" — детерминизм
+  5.3; повторное формирование с тем же counter предложение не меняет);
+  static `signature_of_unlocked(unlocked_ids) -> String` (отсортированные ID —
+  не зависит от порядка); `resolve_pick(state, hero_id, ability_id) -> {hero,
+  ability, picked, skipped, removed_draft, events}` (выбор: `GameState.
+  grant_hero_ability` — герою + всем живым белым фигурам типа И будущим
+  превращённым; запись убирается из pending_drafts; пустой ability_id →
+  ПРОПУСК без ошибки (skipped, событие DraftSkipped) — 0 кандидатов).
+- **`GameState.grant_hero_ability(hero_id, ability_id)` (аддитивно к M2):**
+  дописывает способность `heroes[hero].abilities` (без дублей) + всем живым
+  белым фигурам типа; `side_usage[WHITE][ability] = 1` (строго, как
+  set_hero_abilities); recount; НЕ сбрасывает существующие способности/usage
+  фигуры (в отличие от set_hero_abilities — черновик не «перевыдаёт» героев).
+- **`Rules.apply_move` п.5 (точечная правка, покрыта тестами):** при
+  `process_progression=true` и взятии белой фигурой — `_apply_capture_progression`
+  (БАЗОВЫЙ XP герою берущей фигуры: тип ПОСЛЕ превращения, 5.2; + надбавки
+  `capture_xp_awards`; начисление в HERO_ORDER). В `process_progression=false`
+  (поиск AI/реплей) XP и черновики НЕ начисляются. Черновики в apply_move
+  СТАНЯТ в очередь, но НЕ разрешаются (выбор — DraftService). Порядок: п.5 (XP)
+  ДО п.6 (Феникс).
+- **Встречи (`data/encounters/*.json`, 11 файлов; 7.3/9.1/14.1):** схема
+  встречи: `id/act/tier(regular|elite|boss)/name_key/desc_key/ai_profile/
+  xp_bonus/phases[]`; фаза: `name_key/intro_key/fen/clear_xp/enemy_upgrades[]`
+  + опционально `ai_time_limit_ms` (целое > 0; у босса фаза 2 — 1200; M4
+  использует как лимит времени хода ИИ). `enemy_upgrades` — записи
+  `{target, ability}`: групповая цель (`all_pawns/all_knights/all_bishops/
+  all_rooks/all_queens` — хотя бы одна фигура типа ЛЮБОГО цвета) или клетка
+  (`a1`…`h8` — клетка занята фигурой; герой способности == типу фигуры).
+  Состав акта I: 8 regular (militia — без способностей; pikemen/raiders/
+  archers/siege_crew — по одной парной способности; guards/pikewall/
+  shadow_court — комбо) + 2 elite (iron_towers, court_shadows; `xp_bonus=2`)
+  + 1 boss (iron_king; ровно 2 фазы; фаза 2 — 10 апгрейдов +
+  `ai_time_limit_ms=1200`). Все FEN — стартовая позиция.
+- **`ContentDB` (расширение):** `load_all(..., encounters_dir)` (5-й параметр);
+  `_load_encounters` (все *.json каталога, порядок — сортировка имён);
+  `validate_all` += `_validate_encounters` (ровно 11 встреч; канонические ID и
+  tier по таблице 7.3/9.1; act=1; ai_profile ∈ recruit/regular/veteran/elite/
+  boss; `xp_bonus`: elite=2, regular/boss=0; у босса ровно 2 фазы; FEN через
+  `GameState.from_fen`; цели существуют + соответствие героя; дубли способностей
+  у одной цели; неизвестные поля → ошибки; СОГЛАШЕНИЕ об именах ключей
+  принудительно: `ENC_<ID без act1_>_<NAME|DESC>`, фаза N: `ENC_<BASE>_
+  PHASE<N>_NAME`, интро: фаза 1 → `ENC_<BASE>_INTRO`, N>1 → `ENC_<BASE>_
+  PHASE<N>_INTRO` (пример 14.1); encounter_id в условиях подвигов существует);
+  `get_content()` += `encounters` (массив каталога); ENC_-ключи в кросс-проверке
+  локализации (отсутствующий → ошибка; лишний → предупреждение).
+  `tools/validate_content.gd`: OK-сообщение со счётчиком встреч (6/30/11/11/134).
+- **`GameEvents`:** +6 констант: `XP_GAINED`, `LEVEL_UP`, `DRAFT_OPENED`,
+  `BOSS_PHASE_CHANGED`, `DRAFT_RESOLVED`, `DRAFT_SKIPPED` (в M3B используются
+  XpGained/DraftOpened/DraftResolved/DraftSkipped; LevelUp/BossPhaseChanged —
+  M5/M6).
+- **ru.csv:** +46 ENC_-ключей (итого 134). Единственное значение с ASCII-запятыми
+  — `ENC_IRON_KING_INTRO` (в кавычках; парсер M3A учитывает кавычки).
+- **Тесты:** `tests/test_progression.gd` (группа `progression`, 24 теста:
+  пороги/уровни 0/5/6/15/16/29/30/100; два уровня за начисление → две записи
+  очереди по возрастанию; cap 30; no-op при amount≤0; порядок HERO_ORDER;
+  XP-победа/элита/выживание/не-финальная стадия; базовый XP всех типов; XP за
+  взятие через apply_move (+надбавка жатвы; превращённая пешка → ферзь;
+  process_progression=false); черновики не разрешаются в apply_move;
+  DraftService: 3/2/1+пропуск, никогда закрытые/взятые, детерминизм сидов
+  (counter/unlocked/signature), select_cards 3 из 5, расширение по подвигу,
+  resolve_pick — всем фигурам/очередь/пропуск, будущее превращение) +
+  `tests/test_content.gd` += 10 тестов встреч (все 11 валидны; отклонения:
+  XP-пассивка/Феникс/Рубеж врагу, несуществующая цель, не тот герой, дубль,
+  битый FEN, отсутствующий ENC_-ключ, число фаз босса, xp_bonus, нехватка
+  встречи, битый JSON). Пути: `user://test_progression_*` (уборка).
+
+(Далее заполняется по мере реализации: API `RunState`/`SaveService`/`EncounterRunner`, формат `battle_snapshot`.)
 
 ## Открытые вопросы к человеку
 
@@ -237,6 +335,51 @@
 ## Журнал
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
+
+### 2026-12-24 — M3B «Прогрессия и встречи» (реализован, коммит `be19e0f`, ожидает приёмки)
+
+**Сделано** (по `prompts/M3B_progression_encounters.md`; подробности контрактов — в разделе «Контракты» выше, подраздел M3B):
+
+- **`core/rules/xp_system.gd` (XpSystem, статический, чистый лист):** пороги уровней `[0, 6, 16, 30]`, cap XP 30 («МАКС»), `level_for_xp`; `add_xp` (XP не обнуляется при повышении; за КАЖДЫЙ новый уровень — запись `{hero, level}` в `pending_drafts` по возрастанию + события `XpGained`/`DraftOpened`; `amount <= 0` — no-op без создания записи героя); `award_victory` (clear_xp всем + 1 за выживание + `xp_bonus` только при `is_final_stage`; начисление в `HERO_ORDER = [king, queen, rook, bishop, knight, pawn]` — детерминированный порядок очереди); `surviving_heroes`. НЕ зависит от Rules (иначе цикл компиляции class_name).
+- **`core/rules/rules.gd` (точечная правка п.5, покрыта тестами):** в `apply_move` при `process_progression=true` и взятии белой фигурой — `_apply_capture_progression`: базовый XP (5.2) герою берущей фигуры (для превращённой пешки — типу НОВОГО типа) + надбавки `AbilitySystem.on_capture_xp`; начисление в HERO_ORDER; п.5 ДО п.6 (Феникс). В `process_progression=false` (поиск AI/реплей) XP и черновики не начисляются. Черновики в apply_move становятся в очередь, но НЕ разрешаются.
+- **`core/run/draft_service.gd` (DraftService, instance-based):** `new(content)` хранит только пулы героев; `unlocked_ids`/`taken_ids` — per-call (НЕ кэшируются; 13.7 — открытые передаёт вызывающий код, в бою `ProfileService.get_unlocked_for_hero`); `pool_for`/`get_candidates` (открытые, не взятые, порядок пула); static `taken_for_hero`, `select_cards` (≤3 — все; >3 — 3 по сиду в порядке пула), `draft_seed` (hash "run_seed,draft,node_id,stage_index,draft_counter,signature" — детерминизм 5.3), `signature_of_unlocked` (не зависит от порядка); `resolve_pick` (выбор → `grant_hero_ability` + удаление записи из очереди; пустой ability_id → ПРОПУСК без ошибки, событие `DraftSkipped`). НЕ импортирует ProfileService/сцены.
+- **`core/rules/game_state.gd`:** аддитивный `grant_hero_ability(hero_id, ability_id)` — дописывает способность герою + всем живым белым фигурам типа (будущие превращённые получают через `heroes[hero].abilities` при превращении); `side_usage[WHITE][ability]=1`; recount; НЕ сбрасывает существующие способности/usage (в отличие от `set_hero_abilities`).
+- **`core/rules/events.gd`:** +6 событий: `XpGained`, `LevelUp`, `DraftOpened`, `BossPhaseChanged`, `DraftResolved`, `DraftSkipped` (LevelUp/BossPhaseChanged — заготовки M5/M6).
+- **Встречи акта I (`data/encounters/`, 11 JSON):** 8 regular (militia — учебный бой без способностей; pikemen/raiders/archers/siege_crew — парные способности; guards/pikewall/shadow_court — комбо 2–3) + 2 elite (iron_towers, court_shadows; `xp_bonus=2`) + 1 boss (iron_king; РОВНО 2 фазы; фаза 2 — 10 апгрейдов + `ai_time_limit_ms: 1200`). Все FEN — стартовая позиция; цели `enemy_upgrades` — по §3 промпта (групповые `all_*` и клеточные). Схема и соглашения — в «Контрактах» выше.
+- **`autoload/ContentDB.gd` (расширение):** загрузка каталога встреч (`load_all` 5-й параметр `encounters_dir`; порядок — сортировка имён файлов); `validate_all` += валидация встреч (состав 8+2+1 по канонической таблице 7.3/9.1; tier/ai_profile/xp_bonus; 2 фазы босса; FEN через `GameState.from_fen`; существование целей + соответствие героя цели; дубли; неизвестные поля → ошибки; СОГЛАШЕНИЕ об именах ENC_-ключей проверяется принудительно — как ACH_; `encounter_id` в условиях подвигов); `get_content()` += `encounters`; ENC_-ключи в кросс-проверке локализации. `tools/validate_content.gd` — счётчик встреч в OK-сообщении.
+- **`localization/ru.csv`:** +46 ENC_-ключей (итого 134); `ENC_IRON_KING_INTRO` — в кавычках (запятые в тексте).
+- **Тесты:** `tests/test_progression.gd` (группа `progression`, **24 теста** — XP: пороги 0/5/6/15/16/29/30/100, базовый XP всех типов, два уровня → две записи по возрастанию, cap 30, no-op amount≤0, порядок героев, победа/элита/выживание/не-финальная стадия, XP за взятие через apply_move (+жатва, превращённая пешка, process_progression=false), черновики не разрешаются в apply_move; черновики: 3/2/1+пропуск при 0 кандидатов, никогда закрытые/взятые, детерминизм сидов, select_cards 3 из 5, расширение по подвигу (ach_first_capture → pawn_bayonet), resolve_pick — всем 8 пешкам+герою/очередь/пропуск+DraftSkipped, будущее превращение) + `tests/test_content.gd` **+10 тестов встреч** (итого 20): все 11 валидны + отклонения (XP-пассивка/Феникс/Рубеж врагу, несуществующая цель, не тот герой, дубль, битый FEN, отсутствующий ENC_-ключ, 1 фаза у босса, xp_bonus, нехватка встречи, битый JSON). Пути: `user://test_progression_*` (уборка в `_teardown`).
+
+**Как проверено:**
+
+- `godot --headless --path . --script res://tests/run_tests.gd` → **174 passed, 0 failed** (exit 0).
+- `-- --full` → **174 passed, 0 failed** (exit 0, deep perft — перф не затронут: XP/черновики не входят в `_apply_in_place`).
+- `-- --filter=test_progression` → 24 passed; `-- --filter=test_content` → 20 passed.
+- `godot --headless --path . --script res://tools/validate_content.gd` → exit 0: «OK: контент валиден — героев: 6, способностей: 30, подвигов: 11, встреч: 11, ключей локализации: 134».
+- Старые 140 тестов (chess/abilities/meta/content) — зелёные (правки аддитивны: старые тесты проверяют наличие событий через `.has()`, а не счётчик; тесты повторений без взятий XP не затрагивают).
+- `user://` после прогонов чист (test-файлы удаляются; `profile.json` не создаётся).
+
+**Найденные баги/нюансы (выучены):**
+
+- XpSystem НЕ может импортировать Rules (class_name-цикл: Rules → XpSystem → Rules) — оркестрация взятия живёт в `Rules._apply_capture_progression`, XpSystem знает только GameState/GameEvents.
+- `add_xp` при `amount <= 0` не должен создавать запись героя (иначе «фантомные» герои в `heroes` без XP) — no-op с возвратом текущего состояния.
+- Тест «будущее превращение» на FEN с взятием короля (e7xd8=Q) даёт пат после хода (у чёрных не остаётся короля; `is_square_attacked(-1)` безопасно возвращает false) — на проверку способностей не влияет, но состояние не «чистое»; учтено в комментарии теста.
+
+**Решения (зафиксированы):**
+
+- Соглашение ENC_-ключей: ID без `act1_`, upper (act1_pikemen → `ENC_PIKEMEN_NAME`); фаза N → `ENC_<BASE>_PHASE<N>_NAME`; интро: фаза 1 → `ENC_<BASE>_INTRO`, N>1 → `ENC_<BASE>_PHASE<N>_INTRO` (по примеру 14.1). Валидатор проверяет принудительно.
+- `ai_time_limit_ms` — опциональное поле фазы (целое > 0); у босса в фазе 2 — 1200. Для M4 (лимит времени хода ИИ) — задокументировано в контрактах.
+- Групповая цель `all_*` валидируется как «хотя бы одна фигура типа ЛЮБОГО цвета»; клеточная — «клетка занята + герой способности == типу фигуры».
+- `xp_bonus` применяется ТОЛЬКО при `is_final_stage=true` (прогрессия встречи, не фазы; M5 передаёт флаг).
+- Детерминизм черновиков: сид включает signature открытых способностей — открытие новой способности между постановкой и формированием черновика меняет предложение (легально по 5.3); повторное формирование с тем же `draft_counter` — нет.
+- `DraftService.resolve_pick` с пустым ability_id — ПРОПУСК (skipped + DraftSkipped), не ошибка; вызывающий код (M5) вызывает его при 0 кандидатов.
+- Черновики не разрешаются в `apply_move` (только станят в очередь) — выбор делается явным `resolve_pick` (UI/раннер, M5).
+
+**Открытые вопросы (к приёмке M3B):**
+
+- Блокирующих нет: зафиксированные решения — следствия промпта/спека (5.2/5.3/7.3/9.1/13.7/14.1); если какую-то трактовку нужно иначе — скажите на приёмке.
+
+**Дальше:** приёмка M3B → M4 — «ИИ» (`prompts/M4_ai.md`): AI-профили (recruit/regular/veteran/elite/boss), `ai_time_limit_ms` фаз босса, ход ИИ через те же `Rules.get_legal_moves`/`apply_move` (без прогрессии/триггеров где нужно). Затем — M5 (EncounterRunner, карта, run.json, сохранение).
 
 ### 2026-12-24 — M3A «Данные и мета» (принят, коммит `47c5a63`)
 
