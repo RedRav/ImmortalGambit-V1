@@ -4,15 +4,15 @@
 
 ## Текущее состояние
 
-- **Следующий этап:** M6A — «UI-оболочка» (`prompts/M6A_ui_shell.md`).
-- **Принято этапов:** 7 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`).
-- **Последний зелёный прогон тестов:** 2026-12-24 — `215 passed, 0 failed`
+- **Следующий этап:** M6B — «Карта и бой» (`prompts/M6B_ui_map_battle.md`).
+- **Принято этапов:** 7 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`). M6A — код готов, ожидает приёмки (коммит `7c42944`).
+- **Последний зелёный прогон тестов:** 2026-12-25 — `223 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
-  с `-- --full` — тоже `215 passed, 0 failed`, включая perft глубины 4;
-  валидатор `tools/validate_content.gd` — exit 0: 6 героев / 30 способностей /
-  11 подвигов / 11 встреч / 134 ключа локализации; CLI-симулятор
-  `tools/simulate_run.gd --seeds=1..20` × 4 конфигурации — exit 0, 80/80
-  забегов завершены, 0 ошибок).
+  с `-- --full` — тоже `223 passed, 0 failed`, включая perft глубины 4;
+  валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
+  30 способностей / 11 подвигов / 11 встреч / 208 ключей локализации;
+  headless-сценарий `tests/probe_ui_nav.tscn` — 20/20 OK; CLI-симулятор M5
+  не перезапускался — слой забега в M6A не менялся).
 
 ## Этапы
 
@@ -25,7 +25,7 @@
 | M3B | `prompts/M3B_progression_encounters.md` | принят | `be19e0f` | Прогрессия (XpSystem, DraftService), 11 встреч акта I (данные+валидация), +34 теста |
 | M4 | `prompts/M4_ai.md` | принят | `75311c3` | ИИ: профили/evaluator/search/AIService (7.2/8.1–8.5), фикс swap-отката, 13 тестов, замеры (balance_report.md) |
 | M5 | `prompts/M5_run_layer.md` | принят | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
-| M6A | `prompts/M6A_ui_shell.md` | не начат | — | — |
+| M6A | `prompts/M6A_ui_shell.md` | ожидает приёмки | `7c42944` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, +74 ключа UI_*, тесты ui_smoke (8) |
 | M6B | `prompts/M6B_ui_map_battle.md` | не начат | — | — |
 | M6C | `prompts/M6C_ui_overlays_results.md` | не начат | — | — |
 | M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
@@ -568,6 +568,107 @@
   Статус устаревает после выдачи способностей вне apply_move —
   `Rules.refresh_outcome`.
 
+### M6A — UI-оболочка (коммит `7c42944`)
+
+- **`autoload/App.gd` (autoload):** тема на root; `goto_scene(имя|путь,
+  params)` / `go_back()` / `back_or_menu()` — смена сцены ОТЛОЖЕНА
+  (`call_deferred`): goto_scene может вызываться из `_ready` текущей сцены
+  (boot → меню), когда root «занят» добавлением — немедленный
+  `change_scene_to_file` падает с ошибкой busy (проверено); сигнал
+  `scene_changed(label)` эмитится после фактической смены; `last_scene_path` /
+  `pending_params` ставятся синхронно; `take_params()` — одноразовые параметры
+  (сцена читает в своём `_ready`); `parse_seed(text)` — число или строка →
+  hash; `start_new_run(seed)` / `continue_run()` / `has_unfinished_run()`
+  (SaveService); `session_new_abilities` — эфемерный UI-стейт (множество id
+  способностей, открытых В ТЕКУЩЕЙ сессии, для бейджа «Новое»; заполняется
+  подпиской на `ProfileService.unlocks_granted`, подключается call_deferred —
+  App._ready ПЕРВЫЙ, других автозагрузок ещё нет).
+- **`autoload/Settings.gd` (autoload, РЕАЛИЗАЦИЯ):** `user://settings.cfg`
+  (ConfigFile; запись СРАЗУ при set_setting); ключи: громкости
+  master/music/sfx/ui (дефолты 80/60/80/70), полноэкранный режим,
+  «Уменьшить движение», координаты, скорость анимаций (100%/150%), язык
+  (MVP — только ru); clamp/нормализация + сигнал `settings_changed`;
+  `apply_to_audio()` — шины Master/Music/SFX/UI (отсутствующая шина — пропуск);
+  `ensure_localization()` (ПУБЛИЧНЫЙ) — регистрация ru в TranslationServer:
+  в Godot 4 `res://localization` НЕ загружается автоматически, а
+  `ResourceLoader.load("res://localization/ru.csv")` НЕ резолвится в рантайме
+  (remap импорта не применяется к translation-файлам; и source-путь, и uid
+  падают) — грузится dest-файл `ru.ru.translation` (OptimizedTranslation,
+  locale="ru" выставляет импортёр) → `add_translation` → `set_locale`;
+  вызывается из `_ready` + при смене KEY_LANGUAGE; `set_path_for_tests(path)` /
+  `reload_from_disk()` — тесты. Window mode — при смене настройки.
+- **`autoload/AudioService.gd`:** создание шин Music/SFX/UI (send=Master;
+  `AudioServer.add_bus()` возвращает void — индекс = `bus_count - 1`) +
+  подписка на `Settings.settings_changed`; `play_sfx(name)` — no-op заглушка
+  (реальные звуки — M7). UI-звуки M6A: `ui_click`/`ui_hover`/`ui_back` через
+  `UiFactory.play_ui_sound`.
+- **`ui/theme/ui_theme.gd` (UiTheme, static):** палитра 12.1; StyleBox-билдеры
+  (панели/кнопки 5 состояний/карточки/XP-бары/вкладки) — StyleBoxFlat
+  (масштабируется без 9-slice; текстурные 9-slice — M7 с ассетами, 12.2);
+  `build_theme()` — `default_font_size = 16` (основной текст ≥ 16 px, 12.1);
+  `font_title`/`font_body` — встроенные PixelifySans (заголовки) / Rubik
+  (текст), оба OFL, кириллица подтверждена; fallback — дефолтный шрифт Godot.
+  Отклонение от 12.2: 9-slice-текстур — M7 (ассетов ещё нет).
+- **`presentation/asset_catalog.gd` (AssetCatalog):** `texture_for(path)` —
+  файл отсутствует → процедурный плейсхолдер 32×32 (кэшируется); без падений.
+- **`presentation/ability_text.gd` (AbilityText):**
+  `format_description(key, params)` — ручная замена `{key}`
+  (`String(TranslationServer.translate(...))` — в 4.8 translate ведёт себя
+  как StringName, subscript падает); неизвестный параметр — плейсхолдер.
+- **`ui/components/ui_factory.gd` (UiFactory):** билдеры контролов
+  (button/label/title_label/panel/background/modal_overlay) +
+  `play_ui_sound(name)` (ui_click/ui_hover/ui_back через AudioService).
+- **`ui/components/ability_card.gd` (AbilityCard extends PanelContainer):**
+  открытая/закрытая (силэт + «Открывается подвигом: {название}» + условие);
+  бейджи «Открыто»/«Новое» (сессия через `App.session_new_abilities`);
+  фокус/клик/Enter; сигналы `card_clicked` / `locked_card_clicked`.
+- **`ui/components/xp_bar.gd` (XpBar extends ProgressBar):** наложенная
+  метка (у ProgressBar НЕТ свойства `text`) + `label_text()`.
+- **Сцены:** boot (tr-заголовок + guarded-переход); main_menu (seed-поле
+  число/строка → hash; «Случайный seed» — ЯВНЫЙ `_refresh_seed_info()`:
+  программная установка `LineEdit.text` НЕ эмитит `text_changed` в Godot 4.8;
+  overwrite-подтверждение; «Продолжить» по валидному run.json; сводка профиля
+  «Подвиги: X/11 · Способности: Y/30» по сигналам ProfileService); settings
+  (4 слайдера, 3 CheckButton, OptionButton скорости/языка; двухступенчатый
+  сброс: предупреждение → ввод «СБРОС» (case-insensitive); run.json НЕ
+  удаляется); help (правила, отличия от шахмат, все 30 способностей по
+  HERO_ORDER с отметкой открыта/закрыта, управление 11.2 — 9 строк,
+  мета-прогресс; прокрутка); arsenal (СТРОГО 11.8: верхняя панель — 4
+  счётчика из профиля; вкладка «Способности» — 6 переключателей героев,
+  5 карточек в порядке `ability_pool`, закрытая → вкладка «Подвиги» +
+  подсветка 0,2 с (tween + `ScrollContainer.ensure_control_visible`),
+  счётчик «Открыто Y из 30» + подсказка про черновики; вкладка «Подвиги» —
+  11 строк в порядке 6.8, награда всегда, печать «Выполнено» золотом;
+  клавиатура Tab/стрелки/Enter/колесо, видимый фокус); заглушки map/battle/
+  run_result (надпись + «В меню» → `back_or_menu`). UI НЕ хранит копию
+  профиля/забега (данные только из ProfileService/ContentDB/SaveService).
+- **Локализация:** +74 ключа `UI_*` в ru.csv (итого 208); все строки через
+  `tr(key)` — русских литералов в `.gd` нет (кроме debug-логов/комментариев);
+  `ContentDB._validate_localization` расширена: рекурсивный скан res://scenes,
+  ui, presentation, autoload на любой закавыченный литерал `"UI_*"` (ключи
+  передаются через массивы/хелперы — строгий `tr("...")`-regex давал ложные
+  «лишний ключ»); хелперы `_scan_ui_keys_in_dir`/`_scan_ui_keys_in_file`.
+- **Тесты (группа `ui_smoke`, `-- --filter=ui_smoke`; всего 8):** все .tscn
+  (scenes/ui) загружаются + инстанцируются; все UI-скрипты компилируются;
+  UI_*-ключи из скана есть в ru.csv (тот же regex, что у валидатора);
+  Settings — дефолты + clamp + round-trip (`set_path_for_tests`, файл
+  `user://test_ui_settings.cfg`, уборка в `_teardown`); AssetCatalog —
+  плейсхолдер; Theme/AbilityText/XpBar. `tests/probe_ui_nav.tscn` —
+  headless-аналог ручного сценария (Driver — вложенный класс Node на root,
+  переживает смену сцен; 20 проверок). test_content.gd: счётчик ключей
+  134 → 208.
+- **Грабли Godot 4.8 (новые, M6A):** `AudioServer.add_bus()` — void (индекс =
+  `bus_count - 1`); `StyleBoxFlat` — `border_width_*` свойства (сета нет);
+  `ScrollContainer.ensure_control_visible` (у Control нет `ensure_visible`);
+  `TranslationServer.translate` → обёртка `String()`; `super()` в `_init` у
+  нативных родителей (PanelContainer/ProgressBar) — ошибка «virtual function
+  hasn't been defined»; программный `LineEdit.text` НЕ эмитит `text_changed`
+  (микро-пробник: fired=0; пользовательский ввод — эмитит);
+  `change_scene_to_file` из `_ready` сцены → «Parent node is busy» →
+  call_deferred; `var x :=` от Variant-выражения — parse error; `quit()` —
+  только SceneTree (в сценах `get_tree().quit()`); `.uid` генерировать через
+  `--import` (созданные позже скрипты его не имеют).
+
 ## Открытые вопросы к человеку
 
 (Спорные места, найденные Qwen; решения переносятся в `docs/DECISIONS.md` и при необходимости в `SPECIFICATION.md`.)
@@ -575,6 +676,52 @@
 ## Журнал
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
+
+### 2026-12-25 — M6A «UI-оболочка» (ожидает приёмки, коммит `7c42944`)
+
+**Сделано** (по `prompts/M6A_ui_shell.md`; подробности контрактов — в разделе «Контракты» выше, подраздел M6A):
+
+- **Тема и компоненты (12.1):** `UiTheme` (палитра, StyleBox-билдеры панелей/кнопок 5 состояний/карточек/XP-баров/вкладок, `build_theme` — default_font_size 16: основной текст ≥ 16 px); встроенные шрифты PixelifySans (заголовки) / Rubik (текст) — оба OFL (файлы лицензий в `assets/fonts/`), кириллица подтверждена — пункт M7 про шрифты фактически закрыт; `AssetCatalog` (отсутствующий файл → процедурный плейсхолдер 32×32, кэш, без падений); `AbilityText` (ручная замена `{key}`, неизвестный параметр → плейсхолдер); `UiFactory` (билдеры контролов + `play_ui_sound`: ui_click/ui_hover/ui_back через AudioService — заглушка допустима по промпту); `AbilityCard` (открытая/закрытая: силуэт + «Открывается подвигом: {название}» + условие; бейджи «Открыто»/«Новое»; фокус/клик/Enter; сигналы); `XpBar` (наложенная метка — у ProgressBar нет `text`). Отклонение: панели/кнопки/карточки — StyleBoxFlat (масштабируются без 9-slice); текстурные 9-slice — M7 с ассетами (12.2).
+- **Автозагрузки:** `App` — тема на root; `goto_scene`/`go_back`/`back_or_menu` с ОТЛОЖЕННОЙ сменой сцен (call_deferred — немедленная смена из `_ready` падает с ошибкой busy); `take_params`; `parse_seed` (число/строка → hash); `start_new_run`/`continue_run`/`has_unfinished_run`; `session_new_abilities` — эфемерный UI-стейт для бейджа «Новое» (подписка на `ProfileService.unlocks_granted`, подключается call_deferred — App._ready ПЕРВЫЙ). `Settings` — полная реализация: дефолты 80/60/80/70, `user://settings.cfg` (ConfigFile, запись сразу), clamp/нормализация, `settings_changed`, `apply_to_audio` (Master/Music/SFX/UI), `ensure_localization`, window mode, «Сбросить прогресс» с двойным подтверждением (ввод «СБРОС»), run.json НЕ удаляется, `set_path_for_tests`/`reload_from_disk`. `AudioService` — шины Music/SFX/UI + `play_sfx` no-op.
+- **Сцены:** boot; main_menu (seed-поле: число/строка → hash + инфо-метка; «Случайный seed» — явный refresh метки; overwrite-подтверждение; «Продолжить» по валидному run.json; сводка «Подвиги: X/11 · Способности: Y/30»); settings (4 слайдера, 3 CheckButton, скорость 100%/150%, язык только ru, Esc); help (правила, отличия от шахмат, все 30 способностей по HERO_ORDER с отметками, управление 11.2, мета-прогресс, прокрутка, возврат); arsenal (строго 11.8: верхняя панель 4 счётчика; «Способности» — 6 переключателей героев, 5 карточек `ability_pool`, locked → «Подвиги» + подсветка 0,2 с, счётчик «Открыто Y из 30» + подсказка про черновики; «Подвиги» — 11 строк 6.8 + награда + печать «Выполнено» золотом; Tab/стрелки/Enter/колесо, видимый фокус); заглушки map/battle/run_result. UI не хранит копию профиля/забега.
+- **Локализация:** +74 ключа `UI_*` (итого 208); все строки через `tr(key)`; `ContentDB._validate_localization` — рекурсивный скан закавыченных литералов `"UI_*"` в scenes/ui/presentation/autoload (строгий `tr("...")`-regex давал ложные «лишний ключ» — ключи уходят через массивы/хелперы).
+- **Тесты:** `test_ui_smoke.gd` (8 тестов, группа `ui_smoke`) + счётчик ключей test_content 134 → 208; `tests/probe_ui_nav.tscn` — headless-аналог ручного сценария (20 проверок, Driver на root переживает смену сцен).
+
+**Как проверено:**
+
+- `godot --headless --path . --script res://tests/run_tests.gd` → **223 passed, 0 failed** (exit 0).
+- `-- --full` → **223 passed, 0 failed** (exit 0, deep perft — ядро не менялось).
+- `-- --filter=ui_smoke` → 8 passed.
+- `tools/validate_content.gd` → exit 0, **0 warnings** (6/30/11/11/208 ключей).
+- Boot-смокт: `--quit-after 5` → 0 ошибок (boot → меню работает в обычном режиме).
+- `res://tests/probe_ui_nav.tscn --quit-after 120` → **20/20 OK, 0 failures** (boot → меню; «Случайный seed» обновляет метку; seed-инфо; сводка; новый забег → map + run.json + seed 12345; last_scene; «Продолжить» активна; continue → map; overwrite-диалог; Арсенал — 5 карт/панель/счётчик/locked → вкладка; Настройки; Справка — 30 карточек).
+- Шрифт/локаль: пробники подтвердили кириллицу встроенных шрифтов и `translate → «Гамбит Бессмертных»` в игровом режиме (пробники удалены после диагностики).
+
+**Найденные баги/нюансы (выучены):**
+
+- **Godot 4 НЕ загружает `res://localization/` автоматически** (в отличие от Godot 3): `get_loaded_locales() == []`. При этом `ResourceLoader.load("res://localization/ru.csv")` НЕ РАБОТАЕТ в рантайме (remap импорта не применяется к translation-файлам — падают и source-путь, и uid); грузится только dest-файл `ru.ru.translation` (OptimizedTranslation, locale="ru" уже выставляет импортёр). Решение: `Settings.ensure_localization()` грузит dest → `add_translation` → `set_locale`.
+- **В `--script` режиме `_ready` автозагрузок выполняется ПОСЛЕ `_initialize` раннера тестов** (кадры не крутятся; доказано пробником) — тесты вызывают `Settings.ensure_localization()` явно (метод сделан публичным).
+- **Программная установка `LineEdit.text` НЕ эмитит `text_changed`** в Godot 4.8 (микро-пробник: fired=0; пользовательский ввод — эмитит). Кнопка «Случайный seed» вызывает `_refresh_seed_info()` явно.
+- **`change_scene_to_file` из `_ready` текущей сцены** → «Parent node is busy adding/removing children» — ломало и пробник, и реальный boot → меню. Фикс: отложенная смена в `App` (`_switch_scene.call_deferred`).
+- **`quit()` в сцене-пробнике:** наследник Control — `quit()` не найден → parse error → процесс вечно крутит кадры (зависание без вывода). Фикс: `get_tree().quit()`.
+- **API-грабли (подтверждены на практике):** `AudioServer.add_bus()` — void; `StyleBoxFlat` — `border_width_*` свойства (сета нет); `ScrollContainer.ensure_control_visible` (у Control нет `ensure_visible`); `translate()` → обёртка `String()`; `super()` в `_init` у нативных родителей — ошибка; ProgressBar без `text`; `var x :=` от Variant — parse error; `.uid` для поздних скриптов — через `--import`.
+
+**Решения (зафиксированы):**
+
+- **Локализация** — через dest-файл `ru.ru.translation` (source `.csv` не резолвится в рантайме); ru.csv остаётся источником истины; `ru.ru.translation` уже отслеживался git'ом — коммитится как обычно (регенерируется импортом).
+- **Смена сцен отложена** (call_deferred) — безопасно из любого `_ready`; `scene_changed` эмитится после фактической смены.
+- **Бейдж «Новое»** — эфемерный UI-стейт (`App.session_new_abilities`), не профиль; обнуляется при перезапуске игры.
+- **F9 («открыть все подвиги»)** — отложен до M6B (вместе с боевыми хоткеями F5–F8).
+- **9-slice** — StyleBoxFlat-билдеры сейчас; текстурные 9-slice — M7 с ассетами (12.2).
+- **Шрифты** — PixelifySans + Rubik (OFL) встроены; пункт M7 «шрифты» фактически закрыт.
+- **probe_ui_nav** оставлен в репозитории как повторяемая headless-проверка ручного сценария (единоразовые пробники диагностики удалены).
+
+**Открытые вопросы (к приёмке M6A):**
+
+- Бейдж «Новое» — эфемерный (только текущая сессия): если он должен переживать перезапуск — это изменение схемы профиля (M6B+). Текущая трактовка: бейдж = «разблокировано в этой сессии».
+- F9 отложен до M6B — если нужно раньше, скажите на приёмке.
+
+**Дальше:** M6B — «Карта и бой» (`prompts/M6B_ui_map_battle.md`): доска/карта/бой поверх готового слоя забега (RunState/EncounterRunner/`battle_snapshot`/`refresh_outcome` — без зависимостей от сцен; F9 сюда же). UI-оболочка M6A даёт навигацию/тему/компоненты; AIService не autoload — создаётся сценой боя.
 
 ### 2026-12-24 — M5 «Слой забега» (принят, коммит `0bf617c`)
 
