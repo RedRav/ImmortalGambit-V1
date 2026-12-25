@@ -315,7 +315,9 @@ func _sync_heroes_from_state(run_state: RunState, stage: GameState) -> void:
 
 ## Вражеские способности: группировка по цели (НЕСКОЛЬКО апгрейдов на фигуру —
 ## один set_piece_abilities, т.к. выдача ЗАМЕНЯЕТ список). Цели: клетка ("e8"),
-## "all_pawns"/"all_rooks"/"all_bishops"/"all_knights" — только ЧЁРНЫЕ фигуры.
+## групповые "all_pawns"/"all_rooks"/"all_bishops"/"all_knights"/"all_queens"/
+## "all_kings" — только ЧЁРНЫЕ фигуры. МНОЖЕСТВО ветвей match синхронно с
+## ContentDB.GROUP_TARGET_TYPES (расхождение = «некорректная цель» — M7 фикс 3).
 func _apply_enemy_upgrades(state: GameState, upgrades: Array) -> void:
 	var grouped: Dictionary = {}
 	for entry in upgrades:
@@ -339,6 +341,10 @@ func _apply_enemy_upgrades(state: GameState, upgrades: Array) -> void:
 				_upgrade_type(state, C.TYPE_BISHOP, abilities)
 			"all_knights":
 				_upgrade_type(state, C.TYPE_KNIGHT, abilities)
+			"all_queens":
+				_upgrade_type(state, C.TYPE_QUEEN, abilities)
+			"all_kings":
+				_upgrade_type(state, C.TYPE_KING, abilities)
 			_:
 				var square := _parse_square(str(target_key))
 				if square == -1:

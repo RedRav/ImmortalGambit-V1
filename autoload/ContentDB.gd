@@ -59,7 +59,7 @@ const ENCOUNTER_TIERS := {
 ## Групповые цели enemy_upgrades -> тип фигуры (14.1).
 const GROUP_TARGET_TYPES := {
 	"all_pawns": &"pawn", "all_knights": &"knight", "all_bishops": &"bishop",
-	"all_rooks": &"rook", "all_queens": &"queen"}
+	"all_rooks": &"rook", "all_queens": &"queen", "all_kings": &"king"}
 
 ## Загруженные данные (нормализованные; публичные — тесты мутируют их для
 ## проверки валидатора на битых данных).

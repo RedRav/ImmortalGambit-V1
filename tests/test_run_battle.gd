@@ -188,6 +188,83 @@ func test_prepare_stage_enemy_upgrades_grouped() -> void:
 		assert_true(queen.abilities.has(&"queen_knight_star"), "ферзь knight_star")
 
 
+## Регрессия M7 фикса 3 (ошибка консоли в окне): групповая цель "all_queens"
+## (act1_court_shadows) падала в клеточную ветку _apply_enemy_upgrades —
+## push_error «некорректная цель» и МОЛЧАЛИВЫЙ пропуск всей группы (чёрные
+## ферзи оставались без апгрейдов). ContentDB.GROUP_TARGET_TYPES all_queens
+## СОДЕРЖАЛ (валидатор пропускал), а match раннера — нет: расхождение списков.
+func test_prepare_stage_court_shadows_all_queens() -> void:
+	var content := _real_content()
+	var profile : Variant = _make_profile(content, "prep3")
+	var runner := EncounterRunner.new(profile)
+	var run := RunState.new_run(5)
+	run.enter_node("f0_0")
+	var stage := runner.prepare_stage(run, "act1_court_shadows", 0, content)
+	# Чёрный ферзь d8: ОБЕ способности группы (группировка — один set).
+	var queen: PieceState = stage.piece_at(C.square(3, 7))
+	assert_not_null(queen, "ферзь d8")
+	if queen != null:
+		var qs: Array = []
+		for a in queen.abilities:
+			qs.append(str(a))
+		qs.sort()
+		assert_eq(str(qs), str(["queen_knight_star", "queen_mirror_swap"]),
+			"ферзь d8: обе способности группы")
+	# Белый ферзь d1 НЕ апгрейдится (враг — только чёрные).
+	var white_queen: PieceState = stage.piece_at(C.square(3, 0))
+	assert_not_null(white_queen, "белый ферзь d1")
+	if white_queen != null:
+		assert_eq(white_queen.abilities.size(), 0, "белый ферзь без способностей")
+	# Остальные группы той же встречи продолжают работать.
+	var knight: PieceState = stage.piece_at(C.square(6, 7))
+	assert_not_null(knight, "конь g8")
+	if knight != null:
+		assert_true(knight.abilities.has(&"knight_gambit"), "конь gambit")
+	var bishop: PieceState = stage.piece_at(C.square(5, 7))
+	assert_not_null(bishop, "слон f8")
+	if bishop != null:
+		assert_true(bishop.abilities.has(&"bishop_glide"), "слон glide")
+
+
+## Синхронизация ContentDB.GROUP_TARGET_TYPES <-> EncounterRunner (корень M7
+## фикса 3: списки разошлись — валидатор пропускал группу, которую раннер
+## молча пропускал). Каждая групповая цель обязана: (а) иметь способность
+## нужного типа в карте теста И (б) реально апгрейдить чёрные фигуры этого
+## типа на стандартной доске (белые — не трогать).
+func test_group_targets_every_type_upgraded() -> void:
+	var group_ability := {
+		&"pawn": &"pawn_bayonet", &"knight": &"knight_gambit", &"bishop": &"bishop_glide",
+		&"rook": &"rook_bastion", &"queen": &"queen_knight_star", &"king": &"king_double_step",
+	}
+	var upgrades: Array = []
+	for group_key in ContentDB.GROUP_TARGET_TYPES:
+		var group_type: StringName = ContentDB.GROUP_TARGET_TYPES[group_key]
+		assert_true(group_ability.has(group_type),
+			"в карте теста есть способность для группы '%s'" % str(group_key))
+		upgrades.append({"target": str(group_key), "ability": group_ability[group_type]})
+	var content := _content_with(
+		[_encounter("test_all_groups", "regular",
+			[_phase("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 3, upgrades)])],
+	)
+	var profile : Variant = _make_profile(content, "prep4")
+	var runner := EncounterRunner.new(profile)
+	var run := RunState.new_run(5)
+	run.enter_node("f0_0")
+	var stage := runner.prepare_stage(run, "test_all_groups", 0, content)
+	# Каждая чёрная фигура типа группы получила свою способность; белые — нет.
+	for uid in stage.pieces:
+		var piece: PieceState = stage.pieces[uid]
+		var ability: StringName = group_ability.get(piece.type, StringName(""))
+		if ability == StringName(""):
+			continue
+		if piece.color == C.BLACK:
+			assert_true(piece.abilities.has(ability),
+				"чёрный %s: '%s'" % [str(piece.type), str(ability)])
+		else:
+			assert_false(piece.abilities.has(ability),
+				"белый %s: '%s' не выдан" % [str(piece.type), str(ability)])
+
+
 # ============================================================================
 # EncounterRunner: порядок победы (XP -> подвиги -> открытия -> черновики)
 # ============================================================================
