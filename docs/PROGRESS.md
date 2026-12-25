@@ -5,7 +5,7 @@
 ## Текущее состояние
 
 - **Следующий этап:** M7 — «Отдача», звук и визуальные ассеты (`prompts/M7_juice_sound.md`).
-- **Принято этапов:** 9 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`).
+- **Принято этапов:** 10 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`; M6C — 2026-12-25, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`).
 - **Последний зелёный прогон тестов:** 2026-12-25 — `239 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
@@ -29,7 +29,7 @@
 | M5 | `prompts/M5_run_layer.md` | принят | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
 | M6A | `prompts/M6A_ui_shell.md` | принят | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
 | M6B | `prompts/M6B_ui_map_battle.md` | принят | `0635fa6`+`9ce7e55`+`7afdbc7`+`4852028`+`c857da4` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +7 (233), probe +20 (40) |
-| M6C | `prompts/M6C_ui_overlays_results.md` | ожидает приёмки | `ff58ee7` | Оверлеи и итоги: BattleController FSM 13.7 (единый конвейер, AI через AIService, ортогональная пауза), DraftOverlay/UnlockOverlay/PauseMenu/BattleResult (кодом), RunResult (удаление run.json), resume без брифинга, RunState unlock_log («Новое!» run-scoped), F5/F6 полный конвейер, +25 ключей UI_* (285), тесты 239, probe 65 |
+| M6C | `prompts/M6C_ui_overlays_results.md` | принят | `ff58ee7`+`82bcf2a`+`7c94649` | Оверлеи и итоги: BattleController FSM 13.7 (единый конвейер, AI через AIService, ортогональная пауза), DraftOverlay/UnlockOverlay/PauseMenu/BattleResult (кодом), RunResult (удаление run.json), resume без брифинга, RunState unlock_log («Новое!» run-scoped), F5/F6 полный конвейер, +25 ключей UI_* (285), тесты 239, probe 65 |
 | M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
 | M8 | `prompts/M8_stabilization.md` | не начат | — | — |
 
@@ -986,7 +986,7 @@
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
 
-### 2026-12-25 — M6C «Оверлеи и итоги» (ожидает приёмки, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`)
+### 2026-12-25 — M6C «Оверлеи и итоги» (принят, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`)
 
 - **Что сделано:** полный цикл боя по `prompts/M6C_ui_overlays_results.md`
   (подробности контрактов — в разделе «Контракты» выше, подраздел M6C):
