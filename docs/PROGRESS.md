@@ -4,17 +4,18 @@
 
 ## Текущее состояние
 
-- **Следующий этап:** M7 — «Отдача», звук и визуальные ассеты (`prompts/M7_juice_sound.md`).
-- **Принято этапов:** 10 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`; M6C — 2026-12-25, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`).
-- **Последний зелёный прогон тестов:** 2026-12-25 — `239 passed, 0 failed`
+- **Следующий этап:** M8 — «Стабилизация и полировка» (`prompts/M8_stabilization.md`).
+- **Принято этапов:** 10 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`; M6C — 2026-12-25, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`). **M7 — ожидает приёмки** (код `e6b23a3`).
+- **Последний зелёный прогон тестов:** 2026-12-25 — `250 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
-  30 способностей / 11 подвигов / 11 встреч / 285 ключей локализации;
-  headless-сценарий `tests/probe_ui_nav.tscn` — 65/65 OK, 0 failures;
-  boot-смоук `--quit-after 5` — без ошибок; `tools/board_preview.tscn`
-  headless — без ошибок; CLI-симулятор `--seeds=1..3 --policy=random` —
-  exit 0, 0 ошибок (RunState round-trip с unlock_log);
-  M6C — Ручной визуальный сценарий в окне ПОДТВЕРДИТЬ ЧЕЛОВЕКОМ).
+  30 способностей / 11 подвигов / 11 встреч / 286 ключей локализации;
+  headless-сценарий `tests/probe_ui_nav.tscn` — 69/69 OK, 0 failures;
+  boot-смоук `--quit-after 5` — без ошибок в ОКНЕ; headless-завершение
+  иногда рапортит 2 leaked audio-инстанса (гонка Dummy-драйвера Godot 4.8,
+  see M7 ниже); `tools/board_preview.tscn` headless — без ошибок;
+  CLI-симулятор `--seeds=1..3 --policy=random` — exit 0, 0 ошибок;
+  M7 — Ручной чек-лист 12.3 (16 строк) в окне ПОДТВЕРДИТЬ ЧЕЛОВЕКОМ).
 
 ## Этапы
 
@@ -30,7 +31,7 @@
 | M6A | `prompts/M6A_ui_shell.md` | принят | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
 | M6B | `prompts/M6B_ui_map_battle.md` | принят | `0635fa6`+`9ce7e55`+`7afdbc7`+`4852028`+`c857da4` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +7 (233), probe +20 (40) |
 | M6C | `prompts/M6C_ui_overlays_results.md` | принят | `ff58ee7`+`82bcf2a`+`7c94649` | Оверлеи и итоги: BattleController FSM 13.7 (единый конвейер, AI через AIService, ортогональная пауза), DraftOverlay/UnlockOverlay/PauseMenu/BattleResult (кодом), RunResult (удаление run.json), resume без брифинга, RunState unlock_log («Новое!» run-scoped), F5/F6 полный конвейер, +25 ключей UI_* (285), тесты 239, probe 65 |
-| M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
+| M7 | `prompts/M7_juice_sound.md` | ожидает приёмки | `e6b23a3` | Отдача, звук, ассеты: Juice (частицы/тряска/виньетка/вспышки), AudioService (пул 16/варианты/лимитер/кроссфейд), генератор плейсхолдеров (~100 файлов), матрица 12.3 (16 строк), наклон 12.4, 9-slice UI, Space ×3, +11 тестов (250), probe 69 |
 | M8 | `prompts/M8_stabilization.md` | не начат | — | — |
 
 ## Контракты данных и API
@@ -976,6 +977,130 @@
   balloon-эффекта M6B); `ContentDB.load_all()` обязателен в тестах
   (--script режим, см. выше).
 
+### M7 — Отдача, звук и визуальные ассеты (коммит `e6b23a3`)
+
+- **`tools/gen_placeholders.gd`** — генератор процедурных плейсхолдеров
+  (SceneTree-скрипт, фиксированный сид 20261225, CC0): запуск
+  `godot --headless --path . --script res://tools/gen_placeholders.gd`.
+  Генерит ВСЕ ассеты M7: 12 фигур 40×40 (`assets/pieces/{w,b}_{type}.png`
+  из `PieceArt.build_image` — контракт AssetCatalog M6B, НЕ `assets/sprites/`
+  как в промпте); 2 тайла доски 80×80 (`assets/board/tile_light/dark.png`,
+  #EADFC8/#8A6A52 + лёгкая пиксельная фактура); 30 иконок способностей 32×32
+  (`assets/ui/abilities/<id>.png` — тёмный фон + рамка цвета типа + силуэт
+  40→20 + значок типа) и 3 иконки типов 16×16 (`assets/ui/kinds/`); 15 UI
+  9-slice 32×32, поле 8 px (`assets/ui/textures/`: panel/card/row/
+  button_normal/hover/pressed/disabled/focus/frame/seal/tab/tab_active/
+  locked/xp_bar_bg/xp_bar_fill); фон карты 440×540 + 4 медальона узлов 48×48
+  (`assets/map/`); 4 текстуры частиц (`assets/particles/dust/spark/flash/
+  vignette.png`); 26 SFX + 4 музыкальных лупа (`assets/audio/`). Генератор
+  самодостаточен (локальная копия `_kind_color` — НЕ зависит от AbilityCard/
+  UiFactory: в `--script` режиме идентификаторы автозагрузок/классов недоступны
+  на этапе компиляции main-скрипта).
+- **`autoload/AudioService.gd` — ПЕРЕПИСАН (12.5):**
+  - Шины Master → Music/SFX/UI (создаются лениво `_ensure_buses` — работает
+    и в `--script`-тестах, где `_ready` автозагрузок не выполнялся);
+    `AudioEffectLimiter` на Master (`ceiling_db=-1.0`, `soft_clip_db=-6.0`,
+    `soft_clip_ratio=6.0`; У Godot 4.8 у AudioEffectLimiter НЕТ булева
+    `soft_clip`; метод — `AudioServer.add_bus_effect`, НЕ `bus_add_effect`).
+  - Громкости из Settings (дефолты 80/60/80/70) применяются на лету
+    (`Settings.apply_to_audio`, сигнал `settings_changed`).
+  - `play_sfx(id, pitch_variation := 0.0, volume_db := 0.0)`: пул 16
+    `AudioStreamPlayer` (round-robin, старый голос «крадётся»); семьи
+    `pickup/drop/capture` — 3 варианта `{id}_1..3` (первый существующий,
+    shuffled) + разброс высоты ±3%; префикс `ui_*` → шина UI, иначе SFX;
+    нет файла/неизвестный id → процедурный fallback-тон 0.1 с (частота от
+    хэша id; предупреждение ОДИН раз на id); `player.play()` под guard
+    `is_inside_tree()` (в `--script` режиме автозагрузки ВНЕ дерева).
+  - Музыка: 2 плеера, кроссфейд 0.8 с (12.5: 0.6–1.0); WAV-лупы — цикл
+    `loop_mode=LOOP_FORWARD` выставляется КОДОМ при загрузке (у Godot 4 нет
+    OGG-энкодера; для финальных ассетов — OGG, см. CREDITS/«что дальше»);
+    тема по текущей сцене через `App.scene_changed` (main_menu/map/
+    run_result→menu, arsenal→map, battle→battle; бой с боссом переопределяет
+    `_start_battle` → boss); повторной темы — no-op; нет файла — тишина +
+    предупреждение 1 раз. Тест-хуки: `voice_count()/active_voice_count()/
+    current_music()/has_sfx(id)`. `_exit_tree`: kill твина + stop плееров
+    (гигиена выхода).
+- **`presentation/juice.gd` (Juice extends Control) — НОВЫЙ слой «отдачи»
+  (12.3/12.6):** FULL_RECT в `_board_root` (координаты сцены), добавляется
+  ПОСЛЕ обёртки доски, ДО оверлеев/HUD → модальные окна рисуются поверх.
+  API: `burst/burst_colors(pos, kind, count, color)` (kind: dust/spark/
+  debris/confetti; кап ≤64 активных — лишние pop_front; текстуры dust/spark
+  file-first, иначе draw_rect-квадрат; гравитация/скорость по виду),
+  `shake(amp, dur)` (смещает `shake_target.position` вокруг `_shake_base`;
+  бой ставит target = `_board_wrap` — трясётся КОНТЕЙНЕР доски, НЕ весь UI),
+  `vignette_pulse(dur)` (двойной импульс; reduce_motion → плоский 0.35
+  без пульсации), `flash(color, dur, peak)`, `flash_at(pos, color, size)`
+  (радиальная вспышка pivot-в-центр), `darken/undarken(alpha, dur)`,
+  `float_text(text, pos, color, size)`; статическая `Juice.reduced_count(count,
+  reduce_motion)` = ceil(count×0.5) — предмет теста. Всё под guard
+  `is_inside_tree()` (тесты вне дерева).
+- **`scenes/battle.gd` — матрица 12.3 (все 16 строк):** `_board_wrap`
+  (shake-цель) держит рамку+доску; `_juice` — слой частиц; `_play_event_sounds`
+  (SPECIAL_MOVE+взятие → «capture»; CASTLED → drop+click; PROMOTION → promote
+  и т.д.); `_animate_move(move, events, was_drag) -> float` (макс. длительность)
+  → `_schedule_anim_done` (задержка = max(dur+0.06, 0.16), checkmate ≥0.62,
+  ×100/animation_speed): анимация не блокирует FSM дольше необходимого.
+  Аниматор: взятие — ghost-призрак (scale 0.8+fade 0.24 с) + debris 10 частиц
+  палитры фигуры + flash_at + тряска 3.5 (ферзь/ладья) / 2.0; шах — виньетка +
+  float_text «Шах!» у короля; мат — вспышка 0.6 + тряска 5.0 + затемнение +
+  «Мат!»; спецход — след из 5 искр цвета способности (Arc для прыжков);
+  обмен — две встречные дуги (±20 px, 0.22 с); рокировка — скольжение ладьи;
+  постановка: drag — старт с (0,−10), overshoot TRANS_BACK + пыль 4 + drop;
+  click-move — полёт 0.14–0.22 с + наклон по вектору (12.4). Победа —
+  `_juice.z_index=10` + конфетти 24 поверх BattleResult; поражение — НОВЫЙ
+  `_show_defeat_overlay` (затемнение 0.6 с + заголовок + конфетти 12 →
+  1.0 с → run_result; раньше — мгновенный переход). Фаза босса — белая
+  вспышка 0.8 + тряска 6.0 + тонировка рамки (`BOARD_FRAME.lerp(BOSS_ACCENT,
+  0.22)`) + ввод заблокирован; boss_intro на интро. Открытие подвигов — искры
+  вокруг карточек (`UnlockOverlay.card_centers()`, БЕЗ тряски — 12.3).
+  Черновик уровня — золотая вспышка карточки героя (`HeroCard.hero_id`).
+  **Space ×3** — `_unhandled_input` ПЕРВОЙ веткой: pressed →
+  `Engine.time_scale=3.0`, released → 1.0; `_exit_tree` → 1.0 (Space мог
+  остаться зажат при смене сцены). Конфликт «Space = подтверждение»
+  авторазрешается: фокус-кнопка «съедает» Space (ui_accept), UnlockOverlay
+  закрывается сам (дети получают ввод ПЕРВЫМИ). F7-оверлей + FPS.
+- **12.4 наклон (DragLean, формулы M6B — доведены сценариями):** hover —
+  `PieceView.set_hover_lift` (подъём 2 px, 0.08 с; пропуск при lifted/
+  returning); `BoardInputController.last_move_was_drag` (повышение наследует
+  контекст); click-move — наклон в первые 60% полёта, затем к 0; reduce_motion
+  → наклон 0 (DragLean уже умел — формулы не менялись).
+- **`ui/theme/ui_theme.gd` — 9-slice:** `_texture_style(name, content, expand)`
+  → StyleBoxTexture (texture_margin 8) или null → фолбэк StyleBoxFlat;
+  `main_panel_style/card_style/row_style/button_state_styles (5 состояний)/
+  tab_style/seal_style/frame_style/locked_overlay_style/xp_bar_styles` —
+  texture-first; типы возврата расширены StyleBoxFlat→StyleBox (все внешние
+  вызовы через add_theme_stylebox_override — безопасно).
+- **`presentation/asset_catalog.gd` — ДОПОЛНЕНИЕ (12.2):** `board_tile_path/
+  texture`, `kind_icon_path`, `particle_path/texture`, `flash_texture`,
+  `vignette_texture`, `map_background_texture`, `map_node_texture(state)`,
+  `ui_texture(name)`, `_load_texture(path)` (file-first, null при промахе,
+  кэш «load|» — БЕЗ цветного плейсхолдера: вызывающий код сам рисует
+  плоский цвет/proc-декор). Существующие `piece_path/piece_texture/
+  texture_for` не изменялись.
+- **Прочее UI:** BoardView — тайлы file-first (`draw_texture_rect`, light =
+  (file+rank)%2 != 0 — как было); MapCanvas — фон + медальоны узлов
+  (диаметр radius×2+8), декор (череп/корона/галочка/маркер) — кодом ПОВЕРХ;
+  DraftOverlay — выезд карточек снизу (modulate+position 0.22 с) + улёт
+  выбранной карточки в панель героя (0.18 с, перерод из HBox в корень
+  оверлея, `draft_picked` — ПОСЛЕ полёта; ВНЕ дерева (тесты) — emit сразу);
+  AbilityCard — иконка типа 14×14 (file-first + цветной фолбэк); Арсенал —
+  подсветка открытых способностей (ui_click + GOLD-вспышка 0.2 с).
+- **Локализация:** +`UI_CHECKMATE` («Мат!»), `UI_DEBUG_STATE` + `· FPS:
+  {fps}` — всего 286 ключей (test_content обновлён 285→286).
+- **Грабли Godot 4.8 (подтверждены M7):** `--script` режим — main-скрипт НЕ
+  видит идентификаторы автозагрузок/свежих class_name на компиляции (нужен
+  `--import` для кэша классов); автозагрузки ВНЕ дерева (`is_inside_tree()
+  == false`) → play()/твины под guard; `AudioServer.add_bus_effect` (не
+  `bus_add_effect`); у `AudioEffectLimiter` НЕТ `soft_clip`; `%` — только int
+  (для float — `fmod`).
+- **Известный артефакт headless-завершения:** при `--quit-after 5` headless
+  ИНОГДА (гонка, не всегда) рапортит `2 ObjectDB instances leaked` (menu.wav
+  + его playback) и `1 resources still in use` — Dummy-драйвер аудио не успевает
+  до-миксить/очистить playback_list до отчёта ObjectDB. Оконный режим — 3/3
+  прогонов чистые; probe (600 кадров) и тесты — чистые; на рантайм НЕ влияет.
+  `_exit_tree` AudioService (kill твина + stop) — принят как гигиена, но
+  гонки движка не устраняет. Проверено: чистый M6C-ворктри без звука — без
+  утечек (т.е. источник — играющая музыка, не регрессия ранее шедшего кода).
 
 
 ## Открытые вопросы к человеку
@@ -985,6 +1110,63 @@
 ## Журнал
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
+
+### 2026-12-25 — M7 «Отдача», звук и визуальные ассеты (код `e6b23a3`, ОЖИДАЕТ ПРИЁМКИ)
+
+- **Что сделано:** полный этап по `prompts/M7_juice_sound.md` (контракты —
+  в разделе «Контракты» выше, подраздел M7). Ассеты: `tools/gen_placeholders.gd`
+  сгенерировал ~100 процедурных плейсхолдеров (CC0, сид 20261225): фигуры,
+  тайлы доски, 30+3 иконки, 15 UI 9-slice, фон/медальоны карты, частицы,
+  26 SFX + 4 музыкальных лупа; все пути file-first через AssetCatalog (замена
+  файла финальным артом — без правок кода). Звук: AudioService переписан —
+  шины+лимитер Master (−1 dBFS), пул 16 голосов, варианты pickup/drop/capture
+  +pitch ±3%, fallback-тон, кроссфейд музыки 0.8 с, тема по сцене. Матрица
+  12.3 — ВСЕ 16 строк: `presentation/juice.gd` (частицы ≤64/тряска
+  КОНТЕЙНЕРА доски/виньетка/вспышки/float_text/reduce_motion ×0.5) +
+  аниматор боя (overshoot-постановка, debris+вспышка+тряска взятия, пружинный
+  возврат, шах/мат, искры спецхода, дуги обмена, скольжение рокировки, фаза
+  босса, конфетти победы, НОВЫЙ оверлей поражения) + Space ×3
+  (`Engine.time_scale`, конфликт с ui_accept авторазрешён) + F7 с FPS.
+  12.4 наклон доведён сценариями (hover-подъём 2 px, click-move наклон).
+  UiTheme — 9-slice StyleBoxTexture (5 состояний кнопок) с фолбэком Flat.
+  Шрифты M6A отмечены подключёнными (CREDITS обновлён). Локализация:
+  +UI_CHECKMATE, FPS в F7 (286 ключей). Правила/данные/AI/мета НЕ менялись.
+- **Решения/отклонения:** (1) фигуры в `assets/pieces/` (контракт
+  AssetCatalog M6B), а не `assets/sprites/` из промпта; (2) музыка — WAV-лупы
+  с `loop_mode` кодом (у Godot 4 нет OGG-энкодера; финальные ассеты — OGG);
+  (3) Space через `Engine.time_scale` (логика/AI-бюджет не затрагиваются);
+  (4) поражение — оверлей с затемнением+конфетти вместо мгновенного перехода;
+  (5) headless-завершение: гонка Dummy-драйвера иногда рапортит 2 leaked
+  audio-инстанса (документировано в контрактах M7; оконный режим чист 3/3).
+- **Как проверено (Godot 4.8.stable.mono):**
+  - `godot --headless --path . --script res://tests/run_tests.gd` →
+    `250 passed, 0 failed`, exit 0 (+11 новых `tests/test_audio_juice.gd`:
+    SFX/музыка/ассеты существуют, play_sfx устойчив (неизвестный id/серия
+    30 вызовов → пул ≤16), громкости→шины (50%→linear_to_db(0.5), 0%→mute),
+    лимитер Master ≤−1 dBFS, переключение музыки, текстуры AssetCatalog,
+    8 сцен грузятся, reduced_count, кап частиц 100→64);
+  - `tools/validate_content.gd` → exit 0, 0 warnings, 286 ключей;
+  - `tests/probe_ui_nav.tscn --quit-after 600` → 69/69 OK, 0 failures
+    (+4: тема боя играет, пул ≤16, активных ≤16 после хода, частиц ≤64);
+  - boot `--quit-after 5`: ОКНО — без ошибок/утечек (3/3); headless —
+    иногда 2 leaked audio (см. выше, артефакт движка);
+  - `--import` — без ошибок; генератор ассетов — repeatable (сид).
+- **Ручная проверка (ЧЕЛОВЕК, чек-лист 12.3 в окне):** 16 строк матрицы —
+  наведение (рамка+подъём 2 px); взятие в руку (подъём 6 px/тень/pickup);
+  перемещение в руке (наклон, без звука); постановка (overshoot+пыль+drop);
+  взятие (debris+вспышка+тряска 2/3–4 px+capture); нелегальный сброс (пружина+
+  красная вспышка+invalid); шах (виньетка+рамка+текст); мат (вспышка+тряска+
+  затемнение); спецход (искры цвета способности); обмен (две дуги); уровень
+  (вспышка героя+карточки снизу); выбор карточки (улёт в панель героя);
+  подвиг (золото+искры, БЕЗ тряски); Арсенал (подсветка, силуэт снят);
+  фаза босса (белая вспышка+тряска 6+палитра, ввод заблокирован); победа/
+  поражение (затемнение+конфетти). Плюс: reduce_motion (тряска 0/частицы
+  ×0.5/наклон 0); Space ×3 (анимации быстрее, логика та же); громкости в
+  Настройках (на лету); FPS в бою (F7, цель 60 при 1280×720); музыка
+  кроссфейдует без щелчков.
+- **Что дальше (M8 — стабилизация):** финальные художественные ассеты
+  (замена плейсхолдеров file-first), OGG-музыка, полировка по ручным
+  замечаниям к 12.3, финальные замеры производительности/загрузки боя ≤0.5 с.
 
 ### 2026-12-25 — M6C «Оверлеи и итоги» (принят, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`)
 
