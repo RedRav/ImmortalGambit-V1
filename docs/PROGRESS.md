@@ -5,8 +5,8 @@
 ## Текущее состояние
 
 - **Следующий этап:** M8 — «Стабилизация и полировка» (`prompts/M8_stabilization.md`).
-- **Принято этапов:** 10 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`; M6C — 2026-12-25, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`). **M7 — ожидает приёмки** (код `e6b23a3` + фиксы ручной проверки `f308bcb` + `65fa1ff` + `6f17b5d`).
-- **Последний зелёный прогон тестов:** 2026-12-26 — `256 passed, 0 failed`
+- **Принято этапов:** 10 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`; M6C — 2026-12-25, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`). **M7 — ожидает приёмки** (код `e6b23a3` + фиксы ручной проверки `f308bcb` + `65fa1ff` + `6f17b5d` + `9c5d9f2`).
+- **Последний зелёный прогон тестов:** 2026-12-26 — `258 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
   30 способностей / 11 подвигов / 11 встреч / 286 ключей локализации;
@@ -31,7 +31,7 @@
 | M6A | `prompts/M6A_ui_shell.md` | принят | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
 | M6B | `prompts/M6B_ui_map_battle.md` | принят | `0635fa6`+`9ce7e55`+`7afdbc7`+`4852028`+`c857da4` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +7 (233), probe +20 (40) |
 | M6C | `prompts/M6C_ui_overlays_results.md` | принят | `ff58ee7`+`82bcf2a`+`7c94649` | Оверлеи и итоги: BattleController FSM 13.7 (единый конвейер, AI через AIService, ортогональная пауза), DraftOverlay/UnlockOverlay/PauseMenu/BattleResult (кодом), RunResult (удаление run.json), resume без брифинга, RunState unlock_log («Новое!» run-scoped), F5/F6 полный конвейер, +25 ключей UI_* (285), тесты 239, probe 65 |
-| M7 | `prompts/M7_juice_sound.md` | ожидает приёмки | `e6b23a3`+`f308bcb` | Отдача, звук, ассеты: Juice (частицы/тряска/виньетка/вспышки), AudioService (пул 16/варианты/лимитер/кроссфейд), генератор плейсхолдеров (~100 файлов), матрица 12.3 (16 строк), наклон 12.4, 9-slice UI, Space ×3, +11 тестов (250), probe 69; фикс ручной проверки `f308bcb`: справка по фигуре 11.2 (PieceHelp) + видимость трат способностей (+5 тестов, 255) + `65fa1ff`: показ справки по ПКМ/F1 (без наведения — решение человека) + `6f17b5d`: вертикальный текст панели (AUTOWRAP_OFF; +1 тест, 256) |
+| M7 | `prompts/M7_juice_sound.md` | ожидает приёмки | `e6b23a3`+`f308bcb` | Отдача, звук, ассеты: Juice (частицы/тряска/виньетка/вспышки), AudioService (пул 16/варианты/лимитер/кроссфейд), генератор плейсхолдеров (~100 файлов), матрица 12.3 (16 строк), наклон 12.4, 9-slice UI, Space ×3, +11 тестов (250), probe 69; фикс ручной проверки `f308bcb`: справка по фигуре 11.2 (PieceHelp) + видимость трат способностей (+5 тестов, 255) + `65fa1ff`: показ справки по ПКМ/F1 (без наведения — решение человека) + `6f17b5d`: вертикальный текст панели (AUTOWRAP_OFF; +1 тест, 256) + `9c5d9f2`: ошибка «некорректная цель 'all_queens'» (match раннера ↔ GROUP_TARGET_TYPES; +2 теста, 258) |
 | M8 | `prompts/M8_stabilization.md` | не начат | — | — |
 
 ## Контракты данных и API
@@ -1123,6 +1123,16 @@
   WORD_SMART; лейбл в HBox без EXPAND_FILL сжимается и рвётся по одной
   букве в строку — «столбик», фикс `6f17b5d`; регрессия —
   test_row_labels_autowrap_off).
+- **Enemy_upgrades: групповые цели (фикс ручной проверки `9c5d9f2`):**
+  `EncounterRunner._apply_enemy_upgrades` — match ветвей групповых целей
+  (`all_pawns`/`all_rooks`/`all_bishops`/`all_knights`/`all_queens`/
+  `all_kings`) обязана быть синхронна с `ContentDB.GROUP_TARGET_TYPES`
+  (расхождение = `push_error` «некорректная цель» + МОЛЧАЛИВЫЙ пропуск всей
+  группы апгрейдов — валидатор при этом проходит, т.к. проверяет по своему
+  списку). Регрессия: `test_group_targets_every_type_upgraded` — каждая
+  группа GROUP_TARGET_TYPES обязана апгрейдить чёрные фигуры своего типа
+  (защита от будущего расхождения); `test_prepare_stage_court_shadows_all_queens`
+  — реальные данные act1_court_shadows (ферзь d8: обе способности группы).
 
 
 ## Открытые вопросы к человеку
@@ -1178,6 +1188,21 @@
   400×130, все лейблы width>height). +1 регрессионный тест
   (test_row_labels_autowrap_off; headless-раннер не awaiting-тесты — реальные
   размеры проверялись временным пробником, удалён). Итог: 256 passed 0 failed.
+- **Фикс 3 (ЧЕЛОВЕК, ошибка консоли, коммит `9c5d9f2`):** `ERROR: EncounterRunner:
+  некорректная цель 'all_queens'` при входе в бой (prepare_stage →
+  _apply_enemy_upgrades). Причина: match раннера поддерживал только
+  all_pawns/all_rooks/all_bishops/all_knights; `act1_court_shadows.json`
+  использует all_queens (queen_knight_star + queen_mirror_swap) → цель падала
+  в клеточную ветку → -1 → push_error, и ВСЯ группа молча пропускалась
+  (чёрные ферзи встречи не получали способностей). Расхождение списков:
+  ContentDB.GROUP_TARGET_TYPES all_queens СОДЕРЖАЛ (валидатор/загрузка
+  проходили), match раннера — нет; тестов на court_shadows не было. Фикс:
+  ветки all_queens/all_kings в match раннера; all_kings добавлен в
+  GROUP_TARGET_TYPES (симметрия — `_target_label` battle.gd обе группы уже
+  поддерживал). +2 теста: реальные данные court_shadows (ферзь d8 — обе
+  способности, белый d1 не тронут) + инвариант синхронизации всех групп
+  GROUP_TARGET_TYPES ↔ раннер. Итог: 258 passed 0 failed; 0 ошибок «некорректная
+  цель» во всех прогонах (тесты/валидатор/probe 69/69).
 - **Как проверено (Godot 4.8.stable.mono):** `255 passed, 0 failed` (+1
   `test_bishop_glide_consumed_allows_king_adjacent` — механизм «короля
   впритык» через AttackMap+Rules: до траты e5 атакована → король закрыт;
