@@ -4,16 +4,17 @@
 
 ## Текущее состояние
 
-- **Следующий этап:** M6C — «Оверлеи и итоги» (`prompts/M6C_ui_overlays_results.md`).
+- **Следующий этап:** M7 — «Отдача», звук и визуальные ассеты (`prompts/M7_juice_sound.md`).
 - **Принято этапов:** 9 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`).
-- **Последний зелёный прогон тестов:** 2026-12-25 — `232 passed, 0 failed`
+- **Последний зелёный прогон тестов:** 2026-12-25 — `239 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
-  с `-- --full` — тоже `233 passed, 0 failed`;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
-  30 способностей / 11 подвигов / 11 встреч / 262 ключа локализации;
-  headless-сценарий `tests/probe_ui_nav.tscn` — 40/40 OK, 0 failures;
-  boot-смоук `--quit-after 5` — без ошибок; CLI-симулятор M5 не перезапускался
-  — слой забега в M6B не менялся).
+  30 способностей / 11 подвигов / 11 встреч / 285 ключей локализации;
+  headless-сценарий `tests/probe_ui_nav.tscn` — 59/59 OK, 0 failures;
+  boot-смоук `--quit-after 5` — без ошибок; `tools/board_preview.tscn`
+  headless — без ошибок; CLI-симулятор `--seeds=1..3 --policy=random` —
+  exit 0, 0 ошибок (RunState round-trip с unlock_log);
+  M6C — Ручной визуальный сценарий в окне ПОДТВЕРДИТЬ ЧЕЛОВЕКОМ).
 
 ## Этапы
 
@@ -28,7 +29,7 @@
 | M5 | `prompts/M5_run_layer.md` | принят | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
 | M6A | `prompts/M6A_ui_shell.md` | принят | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
 | M6B | `prompts/M6B_ui_map_battle.md` | принят | `0635fa6`+`9ce7e55`+`7afdbc7`+`4852028`+`c857da4` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +7 (233), probe +20 (40) |
-| M6C | `prompts/M6C_ui_overlays_results.md` | не начат | — | — |
+| M6C | `prompts/M6C_ui_overlays_results.md` | ожидает приёмки | `ff58ee7` | Оверлеи и итоги: BattleController FSM 13.7 (единый конвейер, AI через AIService, ортогональная пауза), DraftOverlay/UnlockOverlay/PauseMenu/BattleResult (кодом), RunResult (удаление run.json), resume без брифинга, RunState unlock_log («Новое!» run-scoped), F5/F6 полный конвейер, +25 ключей UI_* (285), тесты 239, probe 59 |
 | M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
 | M8 | `prompts/M8_stabilization.md` | не начат | — | — |
 
@@ -834,6 +835,147 @@
   runtime-ошибка присваивания (использовать `.assign()`)**; `grab_focus()`
   вне дерева ERR_FAIL-ится (в тестах — под `is_inside_tree()`-страховкой).
 
+### M6C — Оверлеи и итоги (коммит `ff58ee7`)
+
+- **`presentation/battle_controller.gd` (BattleController extends Node) —
+  полный FSM 13.7:** `enum State` (BRIEFING/WAITING_INPUT/
+  ANIMATING_PLAYER_MOVE/CHECKING_ACHIEVEMENTS/SHOWING_UNLOCK/
+  RESOLVING_DRAFTS/AI_THINKING/ANIMATING_AI_MOVE/CHECKING_OUTCOME/
+  PHASE_TRANSITION/FINISHED); пустые шаги ПРОПУСКАЮТСЯ (нет новых подвигов →
+  CHECKING_ACHIEVEMENTS/SHOWING_UNLOCK; пуста очередь черновиков →
+  RESOLVING_DRAFTS). Пауза ОРТОГОНАЛЬНА (13.7): ручной флаг `paused` (НЕ
+  `get_tree().paused`), ввод по доске выключает СЦЕНА по state_changed,
+  AIService продолжает поиск (свой `_process`), результат удерживается в
+  `_pending_ai_result` до `set_paused(false)`.
+  API сцены→контроллеру: `submit_move(move)` / `move_animation_done()` /
+  `unlock_closed()` / `draft_chosen(ability_id)` / `phase_done()` /
+  `set_paused(bool)` / `finalize_encounter()` (кнопка «Продолжить»:
+  complete_node + очистка battle_snapshot + save → map) / `debug_add_xp()` /
+  `debug_force_victory()`. Сигналы контроллера→сцене: `state_changed` /
+  `move_applied(move, events, is_player)` / `unlock_shown` /
+  `unlock_queue_done` / `draft_ready(payload)` / `draft_queue_done` /
+  `draft_resolved(pick_result)` / `phase_transition_ready(next_stage_index)` /
+  `battle_finished(payload {outcome, xp_events, unlocks})` / `paused_changed`.
+  **Единый конвейер ХОДА ИГРОКА И AI** (отклонение от AI-секции промпта —
+  выбрана цепочка спецификации 13.7): анимация → CHECKING_ACHIEVEMENTS
+  (runner.after_move + drain_unlock_notifications) → SHOWING_UNLOCK (FIFO,
+  по одному) → RESOLVING_DRAFTS (по одному) → CHECKING_OUTCOME. После
+  каждого выбора черновика — `Rules.refresh_outcome(stage)` (нюанс
+  RunSimulator: черновик меняет карту атак/исход). Порядок завершения
+  стадии РЕПЛИЦИРУЕТ EncounterRunner.finish_stage (5.5/13.8), но черновики
+  идут с темпом UI (finish_stage остаётся синхронным — RunSimulator/тесты
+  не тронуты); `runner._sync_heroes_from_state` после XP/черновиков.
+  Карточки черновика ФОРМИРУЮТСЯ В МОМЕНТ ПОКАЗА: свежий
+  `get_unlocked_for_hero`, сид `DraftService.draft_seed(run.seed, node_id,
+  stage_index, draft_counter, unlocked)`; `draft_counter++` на каждый
+  черновик, ВКЛЮЧАЯ пропуск; 0 кандидатов → уведомление «Все доступные
+  способности уже изучены» (пропуск без выбора). AI: `AIService.request_move
+  (clone, phase.ai_profile, seed, overrides)`; сид = `battle_snapshot.ai_seed`,
+  fallback `EncounterRunner.ai_seed_for(run.seed)` (на забег; Search mix'ует
+  encounter/stage/ply через limits); overrides `{time_limit_ms:
+  phase.ai_time_limit_ms or AIProfiles.DEFAULT_TIME_LIMIT_MS, encounter_id}`;
+  null-ход → первый легальный (fallback). AIService создаётся в `_init`,
+  подключается в `_ready`, `cancel()` в `_exit_tree` (поток не достраивает
+  бесперспективную задачу при смене сцены). Чистая статическая
+  `build_encounter_context(run, encounter, final_stage)` — контекст подвига
+  «encounter_won» (13.8; для босса на ФИНАЛЬНОЙ стадии вложенный boss:
+  `white_piece_counts` позиции финала + `queen_captured_count`) — предмет
+  юнит-теста. Исходы: фаза-победа (XP, БЕЗ encounter_won ctx, черновики
+  ДО фазы 2, PHASE_TRANSITION); финальная победа (строгий порядок 5.5: XP →
+  encounter_won evaluate с boss-ctx → показ разблокировок → черновики →
+  BattleResult; босс → RunResult «победа в акте»); поражение (любой draw →
+  RunResult: путь/уровни/seed/разблокировки забега включая drain).
+- **`core/run/run_state.gd` (RunState, ДОПОЛНЕНИЕ):** `run_achievements` /
+  `run_abilities` (Array[StringName]) — журнал открытий забега (id подвигов/
+  способностей); `record_unlocks(notification)` (дедупликация);
+  `is_ability_new_in_run(id)` — бейдж «Новое!» черновика (11.5, run-scoped)
+  и раздел RunResult «открыто за забег». Сериализация: to_dict/from_dict
+  (НЕТ ключей → пустые списки; **VERSION остаётся 1** — старые run.json
+  загружаются без изменений), clone копирует. Отклонение: журнала
+  run-scoped в спецификации не было — добавлен ради бейджа и итогов
+  (профильный «Новое» M6A НЕ смешивается).
+- **`ui/draft_overlay.gd` (DraftOverlay, СОБРАН КОДОМ, без .tscn):**
+  `setup(payload)` — payload {hero, level, cards, new_ids, index, total}
+  (11.5): заголовок «{Имя героя} достигает уровня {N}!», 1–3 AbilityCard
+  (закрытые НЕ показываются), бейдж «Новое!» (new_ids — run-scoped),
+  счётчик «Черновик i из N» (только при total>1), клавиши 1–3, клик;
+  0 кандидатов → уведомление + «Продолжить» (пропуск); клики ВНЕ карточек
+  игнорируются; сигнал `draft_picked(ability_id)`; `get_card_ids()` —
+  порядок пула (probe/тесты). Карточки пересобираются на каждый черновик
+  (контейнер фикс-размера — панель не дёргается).
+- **`ui/unlock_overlay.gd` (UnlockOverlay):** `setup(payload)` —
+  {achievements, abilities} (11.7): «Подвиг получен!», название + условие
+  подвигов, карточки способностей, ОДНА кнопка «Продолжить» (Enter/Space/
+  клик), БЕЗ таймера; сигнал `closed`; FIFO — контроллер ставит уведомления
+  в очередь, сцена показывает по одному (flash-твин панели).
+- **`ui/pause_menu.gd` (PauseMenu):** «Продолжить» / «Настройки» /
+  «Справка» / «Выйти в меню» (своя мини-панель подтверждения —
+  у AcceptDialog НЕТ cancel_button_text); сигналы `resume_requested` /
+  `settings_requested` / `help_requested` / `exit_requested`; `open()` /
+  `close()`; Esc обрабатывает МЕНЮ САМО (первое нажатие — снять
+  подтверждение, второе — продолжить бой; дети получают ввод ПЕРВЫМИ).
+  Недоступен в черновиках/разблокировках/итогах (сцена гейтит `_can_pause`).
+- **`ui/battle_result.gd` (BattleResult):** `setup(payload, run_state)` —
+  outcome won/boss_won; XP-строки героев (события XP_GAINED), открытые
+  способности/подвиги, «взято за забег» (run_stats.total_captures),
+  «Продолжить» → `continue_pressed`; звук победы.
+- **`scenes/battle.gd` (переработан):** связка контроллера (сигналы →
+  оверлеи/HUD/звуки); вход {"node_id"} — брифинг → «В бой» (enter_node +
+  prepare_stage + снимок + save); {"resume": true} / battle_snapshot —
+  restore БЕЗ брифинга; интерактивный цвет — ТОЛЬКО БЕЛЫЕ (чёрные — AI);
+  ввод гейтится состоянием+паузой; оверлеи создаются лениво, освобождаются
+  по queue_done; переход между фазами босса — оверлей с intro фазы
+  (PHASE_TRANSITION → `phase_done()`); пауза — кнопка «Пауза»/Esc (гейт
+  `_can_pause`); «Настройки»/«Справка» — экземпляр сцены-ОВЕРЛЕЙ в бою
+  (сигнал `closed` → возврат БЕЗ потери состояния боя); события хода —
+  звук (capture/capture_heavy/check/checkmate/promote/special_move/swap) +
+  render + таймер-задержка `clampf(0.25+0.05*events, 0.25, 0.6)` ×
+  `100/animation_speed` (СЛАЙД-ТВИНОВ НЕТ — M7); F5 — +10 XP всем героям +
+  sync + save + очередь черновиков ИНЛАЙН (состояние остаётся WAITING_INPUT,
+  ход AI не тратится); F6 — status=WHITE_WON + end_reason=checkmate →
+  полный конвейер итогов (busy-AI отменяется); F7 — без изменений.
+- **`scenes/run_result.gd` (полный, вместо заглушки):** заголовки
+  won/lost; путь забега (посещённые узлы → названия встреч), строки героев
+  (уровень/XP), seed, «открыто за забег» (run_achievements/run_abilities);
+  кнопки «Новый забег» / «В меню» / «Арсенал»; **run.json удаляется при
+  ПОКАЗЕ** (guard `if run.finished` — обоюдно: победа и поражение;
+  null-tolerant: «Арсенал» → назад → минимальный экран + «В меню»).
+- **`autoload/App.gd`:** `continue_run` — бой {"resume": true}, если есть
+  battle_snapshot + current_node_id + !finished, иначе map.
+- **`scenes/settings.gd` / `scenes/help.gd`:** `signal closed`,
+  `_is_overlay()` (`get_tree().current_scene != self`) — кнопка «назад»/Esc
+  эмитит `closed` ВМЕСТО App.back_or_menu (режим оверлея в бою; вне боя —
+  прежнее поведение).
+- **`ui/components/ability_card.gd`:** `set_new_label(text)` — бейдж
+  «Новое!» (run-scoped) ОТДЕЛЬНО от профильного «Новое» (M6A).
+  **`ui/components/ui_factory.gd`:** `achievement_record(id)` — запись
+  подвигов из ContentDB.achievements (Array).
+- **Локализация:** +25 ключей `UI_*` (черновики/разблокировки/пауза/итоги/
+  уведомление 0-кандидатов), −2 заглушки (UI_STUB_RUN_RESULT/UI_PAUSE_STUB)
+  — итого 285 (88 + 46 ENC_ + 151 UI_*); test_content.gd: счётчик обновлён.
+- **Тесты (всего 239, +6):** test_ui_smoke +5 — `build_encounter_context`
+  (обычная/босс-встреча), DraftOverlay (карточки/счётчик/бейдж/выбор),
+  UnlockOverlay (содержимое/«Продолжить»/closed), PauseMenu (подтверждение/
+  exit_requested), BattleResult (XP/подвиг/взятия); test_run_save +1 —
+  unlock_log round-trip + старый формат → пустые списки. **Грабли:** в
+  `--script` режиме `_ready` автозагрузок выполняется ПОСЛЕ `_initialize`
+  раннера тестов — тесты оверлеев вызывают `ContentDB.load_all()` ЯВНО
+  (прецедент — `Settings.ensure_localization()`, M6A).
+  `tests/probe_ui_nav.tscn` — секция боя переработана: **59 проверок,
+  0 failures** (белые клик-клик e2-e4 + ответ AI с ожиданием по РЕАЛЬНОМУ
+  времени `_wait_battle_state` (100×0.05s — headless-кадры идут быстрее
+  реального времени), drag g1->f3 + ответ AI, пауза открыт/снят, F5 —
+  6 черновиков (счётчик «1 из 6», draft_counter==6), F6 — цикл
+  unlock/draft → BattleResult → «Продолжить» → map (узел visited,
+  battle_snapshot/current_node_id очищены), F8 — без изменений).
+- **Грабли Godot 4.8 (новые, M6C):** **`_unhandled_input` распространяется
+  СНАЧАЛА НА ДЕТЕЙ, затем на родителей** (проверено временным пробником —
+  PauseMenu сам обрабатывает Esc; настройки/справка в бою получают ввод
+  первыми); паттерн anchors оверлеев — структура в `_init` (ВНЕ дерева),
+  ВСЕ `set_anchors_preset(FULL_RECT)` в `_ready` (ВНУТРИ дерева — обход
+  balloon-эффекта M6B); `ContentDB.load_all()` обязателен в тестах
+  (--script режим, см. выше).
+
 
 
 ## Открытые вопросы к человеку
@@ -843,6 +985,113 @@
 ## Журнал
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
+
+### 2026-12-25 — M6C «Оверлеи и итоги» (ожидает приёмки, коммит `ff58ee7`)
+
+- **Что сделано:** полный цикл боя по `prompts/M6C_ui_overlays_results.md`
+  (подробности контрактов — в разделе «Контракты» выше, подраздел M6C):
+  BattleController — полный FSM 13.7 с единым конвейером ходов игрока и AI
+  (анимация → подвиги → разблокировки FIFO → черновики по одному → исход),
+  ортогональная пауза с удержанием результата AI; чёрные ходят через
+  AIService (сид `battle_snapshot.ai_seed`/`ai_seed_for`, cancel при выходе
+  из дерева); DraftOverlay (11.5: карточки в момент показа, `draft_seed`,
+  счётчик, клавиши 1–3, бейдж «Новое!» run-scoped, 0 кандидатов →
+  уведомление), UnlockOverlay (11.7), PauseMenu (4 кнопки + своя панель
+  подтверждения), BattleResult (XP/подвиги/взятия); RunResult (путь забега/
+  герои/seed/«открыто за забег», удаление run.json при показе); resume боя
+  из battle_snapshot БЕЗ брифинга; `App.continue_run` через снимок;
+  «Настройки»/«Справка» — оверлеи боя (сигнал `closed`, возврат без потери
+  состояния); RunState `run_achievements`/`run_abilities` + `record_unlocks`
+  (VERSION 1, старые сохранения загружаются без изменений); F5/F6 — полный конвейер итогов;
+  +25 ключей UI_* (−2 заглушки; всего 285).
+- **Как проверено (Godot 4.8.stable.mono):**
+  - `godot --headless --path . --script res://tests/run_tests.gd` →
+    `239 passed, 0 failed`, exit 0;
+  - `tools/validate_content.gd` → exit 0, 0 warnings, 285 ключей;
+  - `tests/probe_ui_nav.tscn --quit-after 600` → 59/59 OK, 0 failures
+    (секция боя: белые клик-клик + drag через GUI-пайплайн + РЕАЛЬНЫЙ ответ
+    AI с ожиданием по таймеру → пауза открыт/снят → F5 очередь из 6
+    черновиков → F6 цикл unlock/draft → BattleResult → «Продолжить» → map
+    (узел visited, снимок очищен) → F8);
+  - boot-смоук `--quit-after 5` — без ошибок; `tools/board_preview.tscn`
+    headless — без ошибок; CLI-симулятор `--seeds=1..3 --policy=random` —
+    exit 0, 0 ошибок (RunState round-trip с unlock_log через полный забег);
+  - Ручной визуальный сценарий (окно) — ПОДТВЕРДИТЬ ЧЕЛОВЕКОМ (чек-лист
+    ниже; headless покрывает логику, не пиксели и не «ощущение» управления).
+- **Чек-лист ручного проигрывания (промпт M6C, 8 сценариев):**
+  1. Новый забег → карта → узел → брифинг → «В бой» → доска.
+  2. Ходы: клик-клик И drag; превращение пешки; HUD (очередь хода,
+     счётчик ходов, статус шаха).
+  3. Взятие → UnlockOverlay («Подвиг получен!», Enter/кнопка) → DraftOverlay
+     (бейдж «Новое!», счётчик «Черновик i из N», клавиши 1–3).
+  4. Победа в встрече → BattleResult (XP/подвиги/взятия) → «Продолжить» →
+     карта (узел отмечен пройденным).
+  5. Выход из боя на середине («В меню» из паузы) → «Продолжить» в меню →
+     бой возобновляется БЕЗ брифинга (стадия перезапускается — см. решения).
+  6. Поражение (любой draw) → RunResult (путь/герои/seed/разблокировки
+     забега) → «Новый забег»/«В меню»; run.json удалён.
+  7. Босс: фаза 1 → PHASE_TRANSITION (оверлей intro фазы 2) → фаза 2 →
+     победа в акте (BattleResult → RunResult).
+  8. RunResult → «Арсенал» → назад (минимальный итог без run) → «В меню».
+  Headless НЕ покрывает: визуал в реальном окне, ощущение Esc/паузы, настройки/
+  справка поверх боя, двухфазный босс целиком, звук.
+- **Принятые решения / отклонения от промпта:**
+  1. **Порядок шагов хода AI:** AI-секция промпта давала исход → черновики;
+     выбрана цепочка СПЕЦИФИКАЦИИ 13.7 (анимация → подвиги → разблокировки →
+     черновики → исход) — ЕДИНЫЙ конвейер для обеих сторон (меньше ветвей,
+     согласуется с finish_stage).
+  2. **finish_stage реплицирован в контроллере** (черновики по одному с
+     темпом UI); `EncounterRunner.finish_stage` оставлен синхронным —
+     RunSimulator/тесты не тронуты (контракт M5 цел).
+  3. **complete_node ОТЛОЖЕН до «Продолжить»** (`finalize_encounter`:
+     complete_node + очистка снимка + save → map). Выход до «Продолжить» →
+     старый сейв → **перезапуск стадии** (согласованно: частичного прогресса
+     встречи нет). Победа над боссом — та же отсрочка; BattleResult
+     «Продолжить» → RunResult (показываются ОБА экрана). Поражение:
+     mark_finished + drain + запись + save в контроллере → сразу RunResult
+     (без BattleResult).
+  4. **Журнал открытий забега в RunState** (`run_achievements`/
+     `run_abilities`) — отклонение: в спецификации не было; нужен для
+     бейджа «Новое!» (11.5, run-scoped — НЕ смешивать с профильным «Новое»
+     M6A) и раздела RunResult. VERSION остаётся 1 (нет ключей → пустые
+     списки; round-trip-тест).
+  5. **Оверлеи собраны КОДОМ** (draft/unlock/pause/battle_result — без
+     .tscn): промпт упоминал «/tscn» вольно; паттерн M6B (компоненты/
+     board_preview — код). Анимации/звук подключаются из сцены по сигналам.
+  6. **Пауза — ручной флаг**, НЕ `get_tree().paused`: AIService продолжает
+     поиск (свой `_process`), результат удерживается в `_pending_ai_result`
+     и применяется при снятии (13.7 «пауза ортогональна»); `_can_pause()` —
+     только WAITING_INPUT/AI_THINKING/ANIMATING_* (не в черновиках/
+     разблокировках/итогах).
+  7. **Порядок ввода:** `_unhandled_input` распространяется СНАЧАЛА на
+     детей, затем на родителей (проверено временным пробником, файл удалён)
+     — PauseMenu сам обрабатывает Esc (сначала снимает подтверждение),
+     настройки/справка в бою получают ввод первыми (`_is_overlay()` →
+     сигнал `closed` вместо App.back_or_menu).
+  8. **Паттерн anchors** (обход balloon-эффекта M6B): структура — в `_init`
+     (вне дерева), все `set_anchors_preset(FULL_RECT)` — в `_ready` (внутри
+     дерева); `grab_focus()` — под `is_inside_tree()`.
+  9. **Анимации:** слайд-твинов НЕТ (M7) — звук на событие (capture/
+     capture_heavy для Q/R, check, checkmate, promote, special_move, swap) +
+     render + таймер-задержка `clampf(0.25+0.05*events, 0.25, 0.6)`,
+     масштабированная настройкой `animation_speed` (×100/animation_speed).
+  10. AI-сид: `battle_snapshot.ai_seed`, fallback `EncounterRunner.ai_seed_for
+     (run.seed)` — на забег (Search mix'ует encounter/stage/ply через limits);
+     overrides `{time_limit_ms, encounter_id}` из данных фазы.
+- **Баги, найденные и исправленные в процессе:**
+  1. `notice_box`/`center` — идентификаторы без `_`-префикса в
+     draft_overlay.gd/pause_menu.gd (parse error; поймал
+     test_all_scenes_load).
+  2. Тест `build_encounter_context`: white_piece_counts — 16 белых фигур в
+     стандартной позиции (было 32 — все фигуры).
+  3. Тесты оверлеев падали без контента: в `--script` режиме `_ready`
+     автозагрузок выполняется ПОСЛЕ `_initialize` раннера — добавлен
+     явный `ContentDB.load_all()` (тот же класс грабель, что
+     `ensure_localization()` в M6A).
+- **Что дальше:** M7 — «Отдача», звук и визуальные ассеты
+  (`prompts/M7_juice_sound.md`): слайд-твины фигур, частицы, тряска экрана,
+  полный звуковой слой, vignette-pulse шаха, 9-slice-тема, иконки способностей,
+  карта-фон (M6C оставил базовые tweens + вызовы `AudioService.play_sfx`).
 
 ### 2026-12-25 — M6B «Карта и бой» (принят, коммит `0635fa6` + фиксы `9ce7e55`/`7afdbc7`/`4852028`/`c857da4`)
 
