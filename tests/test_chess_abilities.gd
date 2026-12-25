@@ -705,6 +705,27 @@ func test_bishop_glide() -> void:
 	assert_true(_has_move(after, 19, 26, &""), "обычный ход слона d3->c4 доступен")
 
 
+## Механизм «короля впритык» (M7 ручная проверка): bishop_glide — 1/бой на
+## фигуру; после траты слон БОЛЬШЕ НЕ АТАКУЕТ 8 соседних клеток — король
+## может подойти вплотную (ход легален). До траты ортоналии соседних клеток
+## атакованы скольжением. Позиция: черные Ka8+Bd5(скольжение), белые Kf5.
+func test_bishop_glide_consumed_allows_king_adjacent() -> void:
+	var state := GameState.from_fen("k7/8/8/3b1K2/8/8/8/8 w - - 0 1")
+	state.set_piece_abilities(35, [&"bishop_glide"])  # черный слон d5 (35)
+	# e5 (36) — ортогональный сосед d5: атакован скольжением -> король f5 не может.
+	assert_true(AttackMap.is_square_attacked(state, 36, C.BLACK), "e5 атакована скольжением (доступно)")
+	var moves := Rules.get_legal_moves(state)
+	assert_false(_has_move(moves, 37, 36), "король f5->e5 закрыт атакой скольжения")
+	assert_true(_has_move(moves, 37, 45), "король f5->f6 доступен (санити: ход есть)")
+	# Белый выжидательный ход; черные ТРАТЯТ скольжение: d5->c5 (ортогональ).
+	var after_white := _apply(state, 37, 45)
+	var after_black := _apply(after_white.state, 35, 34, &"", &"bishop_glide")
+	# После траты: e5 не атакована (диагонали c5 её некрывают, скольжения нет).
+	assert_false(AttackMap.is_square_attacked(after_black.state, 36, C.BLACK), "e5 не атакована после траты скольжения")
+	var moves_after := Rules.get_legal_moves(after_black.state)
+	assert_true(_has_move(moves_after, 45, 36), "после траты король f6->e5 доступен (клетка «остыла»)")
+
+
 # ---------------------------------------------------------------------------
 # Слон: bishop_crosscut (Крестовый удар)
 # ---------------------------------------------------------------------------
