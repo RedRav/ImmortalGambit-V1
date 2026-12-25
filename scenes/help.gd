@@ -2,8 +2,12 @@
 # Help — справка (SPECIFICATION.md, 11.1; задача M6A): правила, отличия от
 # шахмат, управление (11.2), мета-прогресс и ВСЕ 30 способностей по героям
 # с отметкой «открыта/закрыта» (ContentDB + ProfileService). Прокрутка —
-# ScrollContainer (колесо/стрелки); возврат — App.back_or_menu().
+# ScrollContainer (колесо/стрелки); возврат — App.back_or_menu() (сценный
+# режим) или сигнал closed (M6C оверлейный режим поверх боя/паузы).
 extends Control
+
+## Оверлейный режим: запрос закрытия (сцена-владелец освобождает инстанс).
+signal closed
 
 
 func _ready() -> void:
@@ -33,7 +37,7 @@ func _build_ui() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var back_button := UiFactory.button(tr("UI_BACK"), "ui_back")
-	back_button.pressed.connect(App.back_or_menu)
+	back_button.pressed.connect(_on_back_pressed)
 	header.add_child(back_button)
 	_add_section(box, "UI_HELP_RULES", "UI_HELP_RULES_TEXT")
 	_add_section(box, "UI_HELP_CHESS_DIFF", "UI_HELP_CHESS_DIFF_TEXT")
@@ -97,3 +101,24 @@ func _add_abilities_section(box: VBoxContainer) -> void:
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.setup(record, StringName(str(hero)), unlocked, false, tr("UI_HELP_LOCKED") if not unlocked else "")
 			box.add_child(card)
+
+
+## Оверлейный режим (M6C): сцена — не current_scene (владелец — бой/пауза).
+func _is_overlay() -> bool:
+	return get_tree().current_scene != self
+
+
+func _on_back_pressed() -> void:
+	if _is_overlay():
+		closed.emit()
+	else:
+		App.back_or_menu()
+
+
+## Esc в оверлейном режиме — закрыть справку (сценарный режим: как в M6A,
+## Esc ничего не делает — возврат кнопкой «Назад»).
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_overlay() and event is InputEventKey and event.pressed and not event.echo:
+		if (event as InputEventKey).keycode == KEY_ESCAPE:
+			closed.emit()
+			get_viewport().set_input_as_handled()

@@ -23,6 +23,9 @@ var is_new := false
 
 var _record: Dictionary = {}
 var _locked_text := ""
+## Текст бейджа «Новое!» (черновик 11.5 — с восклицательным знаком; Арсенал
+## оставляет «Новое» UI_ARSENAL_BADGE_NEW).
+var _new_badge_text := ""
 var _hovered := false
 var _view_timer: Timer
 var _icon_rect: TextureRect
@@ -125,7 +128,8 @@ func _refresh_badge() -> void:
 		return
 	_badge_label.visible = true
 	if is_new:
-		_badge_label.text = tr("UI_ARSENAL_BADGE_NEW")
+		# Черновик (11.5) показывает «Новое!» — текст передаётся сценой.
+		_badge_label.text = _new_badge_text if not _new_badge_text.is_empty() else tr("UI_ARSENAL_BADGE_NEW")
 		_badge_label.add_theme_stylebox_override("normal", _badge_style(UiTheme.PURPLE))
 	else:
 		_badge_label.text = tr("UI_ARSENAL_BADGE_OPEN")
@@ -183,6 +187,12 @@ func _on_view_timeout() -> void:
 func set_new(value: bool) -> void:
 	is_new = value
 	_view_timer.stop()
+	_refresh_badge()
+
+
+## Текст бейджа для новых способностей (вызывать ДО/ПОСЛЕ setup; черновик M6C).
+func set_new_label(text: String) -> void:
+	_new_badge_text = text
 	_refresh_badge()
 
 

@@ -183,6 +183,37 @@ func test_run_json_independent_of_profile() -> void:
 
 
 # ============================================================================
+# Журнал открытий забега (M6C: RunResult «новые за забег» + бейдж «Новое!»)
+# ============================================================================
+
+func test_unlock_log_round_trip() -> void:
+	var service: Variant = _make_save("ulog")
+	var run := RunState.new_run(9)
+	run.record_unlocks({"achievements": ["ach_first_capture"], "abilities": ["pawn_bayonet", "pawn_bayonet"]})
+	run.record_unlocks({"achievements": [], "abilities": ["pawn_reform"]})
+	assert_eq(run.run_achievements.size(), 1, "record_unlocks: подвиг записан")
+	assert_eq(run.run_abilities.size(), 2, "record_unlocks: способности без дублей")
+	assert_true(run.is_ability_new_in_run(&"pawn_bayonet"), "is_ability_new_in_run: открыта в забеге")
+	assert_false(run.is_ability_new_in_run(&"queen_phoenix"), "is_ability_new_in_run: чужая способность")
+	assert_true(service.save_run(run), "save_run: успех")
+	var loaded: RunState = service.load_run()
+	assert_not_null(loaded, "load_run: не null")
+	if loaded == null:
+		return
+	assert_eq(loaded.run_achievements, run.run_achievements, "run_achievements пережил round-trip")
+	assert_eq(loaded.run_abilities, run.run_abilities, "run_abilities пережил round-trip")
+	var copied := run.clone()
+	assert_eq(copied.run_abilities.size(), 2, "clone копирует журнал")
+	# Старое сохранение без ключей (VERSION не менялся): пустые списки.
+	var legacy := run.to_dict()
+	legacy.erase("run_achievements")
+	legacy.erase("run_abilities")
+	var from_legacy := RunState.from_dict(legacy)
+	assert_true(from_legacy.run_achievements.is_empty(), "старый формат: run_achievements пуст")
+	assert_true(from_legacy.run_abilities.is_empty(), "старый формат: run_abilities пуст")
+
+
+# ============================================================================
 # Вспомогательное
 # ============================================================================
 

@@ -5,7 +5,14 @@
 # Значения — из автозагрузки Settings (запись сразу при изменении, 14.3).
 # «Сбросить прогресс» — два модальных окна: предупреждение -> ввод слова
 # «СБРОС»; ProfileService.reset_profile() НЕ удаляет run.json.
+#
+# M6C — два режима: (а) отдельная сцена (возврат — App.back_or_menu);
+# (б) ОВЕРЛЕЙ поверх боя/паузы (battle.gd инстанцирует сцену; возврат —
+# сигнал closed, состояние боя не теряется).
 extends Control
+
+## Оверлейный режим: запрос закрытия (сцена-владелец освобождает инстанс).
+signal closed
 
 const VOLUME_ROWS := [
 	[Settings.KEY_MASTER_VOLUME, "UI_VOLUME_MASTER"],
@@ -76,9 +83,21 @@ func _build_ui() -> void:
 	_reset_result_label.visible = false
 	box.add_child(_reset_result_label)
 	var back_button := UiFactory.button(tr("UI_BACK"), "ui_back")
-	back_button.pressed.connect(App.back_or_menu)
+	back_button.pressed.connect(_on_back_pressed)
 	box.add_child(back_button)
 	_build_reset_dialogs()
+
+
+## Оверлейный режим (M6C): сцена — не current_scene (владелец — бой/пауза).
+func _is_overlay() -> bool:
+	return get_tree().current_scene != self
+
+
+func _on_back_pressed() -> void:
+	if _is_overlay():
+		closed.emit()
+	else:
+		App.back_or_menu()
 
 
 func _add_volume_row(box: VBoxContainer, key: String, label_key: String) -> void:
@@ -251,7 +270,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			if _reset_input_overlay.visible:
 				_reset_input_overlay.visible = false
+				get_viewport().set_input_as_handled()
 			elif _reset_warning_overlay.visible:
 				_reset_warning_overlay.visible = false
+				get_viewport().set_input_as_handled()
+			elif _is_overlay():
+				# Оверлейный режим: «пустой» Esc — закрыть оверлей (бой не
+				# выгружаем). Сценарный режим — возврат сцены.
+				closed.emit()
+				get_viewport().set_input_as_handled()
 			else:
 				App.back_or_menu()
+				get_viewport().set_input_as_handled()

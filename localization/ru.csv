@@ -204,7 +204,6 @@ UI_ARSENAL_REWARD,Награда:
 UI_TYPE_ACTIVE,Активная
 UI_TYPE_PASSIVE,Пассивная
 UI_TYPE_TRIGGER,Триггер
-UI_STUB_RUN_RESULT,Итоги забега — будет в M6C
 UI_MAP_TITLE,Карта забега
 UI_MAP_SEED,Seed забега: {seed}
 UI_MAP_CONTINUE,Продолжить бой
@@ -247,7 +246,6 @@ UI_HINT_STALEMATE,Пат — поражение
 UI_HINT_REPETITION,Повторение позиции — поражение
 UI_HINT_MOVE_LIMIT,Лимит ходов — поражение
 UI_PAUSE,Пауза
-UI_PAUSE_STUB,Меню паузы — будет в M6C
 UI_USES_SIDE,Осталось использований: {n}
 UI_PROMOTION_TITLE,Выберите превращение
 UI_HERO_LEVEL,Ур. {level}
@@ -261,3 +259,28 @@ UI_PREVIEW_SELECTED,Выбрано: {square}
 UI_PREVIEW_INFO,Фигура: {piece} · клетка: {square}
 UI_DEBUG_OVERLAY_TITLE,Отладка (F7 — закрыть)
 UI_DEBUG_STATE,узел: {node} · встреча: {encounter} · стадия: {stage} · AI seed: {seed} · ply: {ply} · статус: {status} · FSM: {fsm}
+UI_DRAFT_TITLE,{hero} достигает уровня {level}!
+UI_DRAFT_SUBTITLE,Выберите новую способность
+UI_DRAFT_COUNTER,Черновик {current} из {total}
+UI_DRAFT_ALL_STUDIED,Все доступные способности уже изучены
+UI_DRAFT_NEW_BADGE,Новое!
+UI_UNLOCK_TITLE,Подвиг получен!
+UI_PAUSE_EXIT_TITLE,Выйти в меню?
+UI_PAUSE_EXIT_TEXT,Забег сохранён на начало текущего боя. Выйти в главное меню?
+UI_PHASE_HEADER,Фаза {n}
+UI_RESULT_VICTORY,Победа!
+UI_RESULT_BOSS,Босс повержен!
+UI_RESULT_XP,Получено XP:
+UI_RESULT_XP_LINE,{hero}: +{amount} XP (ур. {level})
+UI_RESULT_NEW_ABILITIES,Новые способности:
+UI_RESULT_NEW_ACHIEVEMENTS,Новые подвиги:
+UI_RESULT_CAPTURES,Взято фигур за забег: {count}
+UI_RESULT_NONE,—
+UI_RUN_WON_TITLE,Акт I пройден!
+UI_RUN_LOST_TITLE,Забег завершён
+UI_RUN_UNAVAILABLE,Данные забега недоступны
+UI_RUN_PATH,Пройденный путь:
+UI_RUN_HEROES,Финальные герои:
+UI_RUN_HERO_LINE,{hero} — ур. {level}: {abilities}
+UI_RUN_NEW_ACHIEVEMENTS,Новые подвиги за забег:
+UI_RUN_NEW_ABILITIES,Новые способности за забег:

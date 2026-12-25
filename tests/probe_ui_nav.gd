@@ -1,13 +1,16 @@
 # tests/probe_ui_nav.gd — пробник ручного сценария навигации (обычный режим,
 # headless): boot -> menu -> новый забег (seed) -> map -> назад -> «Продолжить»
 # активна -> подтверждение перезаписи -> Арсенал -> Настройки -> Справка
-# (30 карточек) -> M6B: map -> брифинг -> «В бой» -> доска -> ход -> «В меню»
+# (30 карточек) -> M6B: map -> брифинг -> «В бой» -> доска -> M6C: ход белых
+# -> ответ AI (ожидание WAITING_INPUT) -> пауза -> F5 (черновики) -> F6
+# (победа -> BattleResult -> «Продолжить» -> map, узел visited) -> «В меню»
 # -> F8 (перегенерация с тем же seed). Песочница: user://test_nav_run.json.
 #
 # Драйвер — вложенный класс Node, добавленный на root (не в сцену): сцена
 # меняется, драйвер переживает переходы и может ждать кадры (coroutine на
 # живом объекте). Сцены переключаются ОТЛОЖЕННО (App._switch_scene) — каждый
-# шаг ждёт settling-кадры.
+# шаг ждёт settling-кадры. Ожидание AI/анимаций — по РЕАЛЬНОМУ времени
+# (create_timer): headless-кадры могут идти быстрее реального времени.
 extends Control
 
 
@@ -118,7 +121,8 @@ class Driver extends Node:
 		_check(_current_is("res://scenes/help.tscn"), "Справка открыта")
 		_check(_count_type(get_tree().current_scene, "AbilityCard") == 30, "30 карточек в справке")
 
-	# M6B: карта -> брифинг -> «В бой» -> доска -> ход -> «В меню» -> F8.
+	# M6C: карта -> брифинг -> «В бой» -> доска -> ход белых -> ответ AI ->
+	# пауза -> F5 (черновики) -> F6 (победа -> итоги -> map) -> «В меню» -> F8.
 	func _step_map_battle() -> void:
 		App.goto_scene("map")
 		await _settle()
@@ -148,11 +152,26 @@ class Driver extends Node:
 		_check(battle._board_input.has_selection(), "мышь: клик по e2 выбирает фигуру")
 		await _click_at(board_origin + BoardView.square_to_pos(28) + Vector2(40, 40))
 		_check(int(battle._stage.ply) == 1, "мышь: клик-клик e2->e4 исполнен")
-		# Мышь: drag e7 -> e5 (зажать, потянуть, отпустить; M6B: ходят обе
-		# стороны — интерактивный цвет следует за side_to_move).
-		await _drag_between(board_origin + BoardView.square_to_pos(52) + Vector2(40, 40), board_origin + BoardView.square_to_pos(36) + Vector2(40, 40))
-		_check(int(battle._stage.ply) == 2, "мышь: drag e7->e5 исполнен")
+		# M6C: чёрные — AI. Ждём завершения конвейера (анимация -> AI-поиск
+		# -> анимация) возврата в WAITING_INPUT по РЕАЛЬНОМУ времени.
+		await _wait_battle_state(battle, BattleController.State.WAITING_INPUT)
+		_check(int(battle._stage.ply) == 2, "AI: ответ чёрных исполнен (ply=2)")
+		_check(battle._battle_controller.state == BattleController.State.WAITING_INPUT, "AI: конвейер вернулся в WAITING_INPUT")
+		_check(battle._turn_label.text.contains("Ваш ход") or battle._turn_label.text.contains("ход"), "индикатор: «Ваш ход» после ответа AI")
 		_check(battle._moves_label.text.contains("1/50"), "счётчик ходов: 1/50")
+		# M6C: drag белых коня g1 -> f3 (основной способ ввода; чёрные — AI).
+		await _drag_between(board_origin + BoardView.square_to_pos(6) + Vector2(40, 40), board_origin + BoardView.square_to_pos(21) + Vector2(40, 40))
+		await _wait_battle_state(battle, BattleController.State.WAITING_INPUT)
+		_check(int(battle._stage.ply) == 4, "мышь: drag g1->f3 исполнен (после ответа AI)")
+		# M6C: пауза — оверлей + ввод выключен + результат AI не теряется.
+		battle._on_pause_pressed()
+		await _settle()
+		_check(battle._pause_menu != null and battle._pause_menu.visible, "пауза: меню показано")
+		_check(battle._battle_controller.paused, "пауза: контроллер на паузе")
+		battle._on_pause_resume()
+		await _settle()
+		_check(not battle._battle_controller.paused, "пауза: снята")
+		_check(battle._pause_menu != null and not battle._pause_menu.visible, "пауза: меню скрыто")
 		# Оверлей превращения: раскладка (регрессия M6B — anchors ВНЕ дерева
 		# раздували rect на размер уровня: панель уезжала за окно, bg темнил
 		# весь экран; теперь явный size без anchors).
@@ -173,9 +192,46 @@ class Driver extends Node:
 		var board_rect := Rect2(board_origin, board_px)
 		_check(board_rect.has_point(promo_panel.global_position) and board_rect.has_point(promo_panel.global_position + promo_panel.size), "превращение: панель карточек внутри доски")
 		battle._board_input._close_promotion()
-		battle._on_to_menu_pressed()
+		# M6C: F5 — +10 XP всем героям -> очередь черновиков (6 героев).
+		battle._debug_add_xp()
 		await _settle()
-		_check(_current_is("res://scenes/map.tscn"), "«В меню» -> map")
+		_check(battle._draft_overlay != null and battle._draft_overlay.visible, "F5: оверлей черновика показан")
+		_check(battle._draft_overlay != null and battle._draft_overlay._counter_label.text.contains("из 6"), "F5: счётчик «Черновик 1 из 6»")
+		var guard := 0
+		while battle._draft_overlay != null and guard < 20:
+			guard += 1
+			var ids: Array = battle._draft_overlay.get_card_ids()
+			if guard == 1:
+				_check(not ids.is_empty(), "F5: черновик имеет карточки (открытые способности)")
+			battle._on_draft_picked(StringName(str(ids[0])) if not ids.is_empty() else StringName(""))
+			await _settle()
+		_check(battle._draft_overlay == null, "F5: очередь черновиков разрешена")
+		_check(battle._battle_controller.state == BattleController.State.WAITING_INPUT, "F5: бой вернулся в WAITING_INPUT")
+		_check(int(battle._run.draft_counter) == 6, "F5: draft_counter += 6")
+		var king_data: Dictionary = battle._run.heroes.get("king", {})
+		_check(not king_data.is_empty(), "F5: герои в run")
+		# M6C: F6 — принудительная победа: XP -> подвиги (оверлеи) -> черновики
+		# -> BattleResult -> «Продолжить» -> map (узел visited, снимок очищен).
+		battle._debug_skip_battle()
+		var result_guard := 0
+		while battle._result_overlay == null and result_guard < 60:
+			result_guard += 1
+			await get_tree().create_timer(0.05).timeout
+			if battle._unlock_overlay != null:
+				battle._on_unlock_closed()
+			elif battle._draft_overlay != null:
+				var ids: Array = battle._draft_overlay.get_card_ids()
+				battle._on_draft_picked(StringName(str(ids[0])) if not ids.is_empty() else StringName(""))
+		_check(battle._result_overlay != null, "F6: BattleResult показан")
+		_check(battle._result_overlay != null and battle._result_overlay.visible, "F6: оверлей итогов видим")
+		battle._on_result_continue()
+		await _settle()
+		_check(_current_is("res://scenes/map.tscn"), "F6: «Продолжить» -> map")
+		var saved: RunState = SaveService.load_run()
+		_check(saved != null and str(saved.nodes.get(node_id, {}).get("state", "")) == RunState.NODE_VISITED, "F6: узел visited после итогов")
+		_check(saved != null and saved.battle_snapshot.is_empty(), "F6: battle_snapshot очищен")
+		_check(saved != null and saved.current_node_id == "", "F6: current_node_id очищен")
+		# Возврат в бой через «В меню» не needed (итог уже сохранён) — F8.
 		# F8: перегенерация с тем же seed — тот же набор узлов.
 		map = get_tree().current_scene
 		var ids_before: Array = map._run.nodes.keys()
@@ -187,6 +243,14 @@ class Driver extends Node:
 		_check(same, "F8: тот же seed -> тот же набор узлов")
 		var start_state := str(map._run.nodes[str(ids_before[0])]["state"])
 		_check(start_state == RunState.NODE_UNVISITED or start_state == RunState.NODE_AVAILABLE, "F8: состояния узлов сброшены")
+
+	# Ожидание состояния FSM по РЕАЛЬНОМУ времени (headless-кадры быстрее
+	# реальных; AI-поиск ограничен таймером мс, анимации — таймерами сцены).
+	func _wait_battle_state(battle: Node, wanted: int) -> void:
+		for i in 100:
+			if battle._battle_controller != null and int(battle._battle_controller.state) == wanted:
+				return
+			await get_tree().create_timer(0.05).timeout
 
 	func _finish() -> void:
 		for failure in _failures:

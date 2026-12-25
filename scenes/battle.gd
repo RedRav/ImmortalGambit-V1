@@ -1,16 +1,18 @@
 # scenes/battle.gd
-# Battle — экран боя (SPECIFICATION.md, 3.2, 11.3; задача M6B).
+# Battle — экран боя (SPECIFICATION.md, 3.2, 11.3, 13.7; задачи M6B+M6C).
 # Два состояния: БРИФИНГ (имя врага, силуэт-портрет, способности врага по
 # целям, сложность AI, награда XP, «В бой»/«Назад») и БОЙ (доска 640 px в
 # (40, 40) с рамкой, верхняя полоса, правая панель x≈720…1240, нижняя
-# подсказка). Вход: {"node_id": ...} — новый узел (enter_node + prepare_stage,
-# узел отмечается ТОЛЬКО здесь — «В бой»); {"resume": true} / текущий узел —
-# восстановление стадии (restore_stage из battle_snapshot).
+# подсказка). Вход: {"node_id": ...} — новый узел (брифинг -> «В бой» ->
+# enter_node + prepare_stage + снимок); {"resume": true} — восстановление
+# стадии из battle_snapshot БЕЗ брифинга (сразу WAITING_INPUT, 13.7).
 #
-# M6B: ходы игрока применяются локально (Rules.apply_move + after_move —
-# XP/подвиги живут), полный цикл с AI/черновиками/уведомлениями — M6C
-# (BattleController — каркас 13.7). Сцены не содержат правил: логика —
-# core/ + presentation/.
+# M6C: логика боя — BattleController (13.7/16.4): ходы игрока -> события ->
+# подвиги (UnlockOverlay FIFO) -> черновики (DraftOverlay по очереди) -> AI
+# (AIService, «Противник думает…») -> исход стадии (фаза/итоги). Сцена —
+# представление: рендер, звук событий (AudioService.play_sfx, базовая версия
+# M7), оверлеи (черновик/уведомление/итоги/пауза/фаза/настройки/справка).
+# Сцены не содержат правил: логика — core/ + presentation/.
 extends Control
 
 const C := preload("res://core/rules/constants.gd")
@@ -38,8 +40,19 @@ var _hint_label: Label = null
 var _heroes_scroll: ScrollContainer = null
 var _heroes_box: VBoxContainer = null
 var _enemy_abilities_box: VBoxContainer = null
-var _pause_dialog: AcceptDialog = null
+var _pause_button: Button = null
 var _debug_overlay: Control = null
+
+# M6C-оверлеи (создаются лениво, освобождаются по завершению очереди).
+var _draft_overlay: DraftOverlay = null
+var _unlock_overlay: UnlockOverlay = null
+var _result_overlay: BattleResult = null
+var _pause_menu: PauseMenu = null
+## Оверлей-сцена настроек/справки (поверх боя — состояние боя не теряется).
+var _overlay_scene: Control = null
+var _phase_overlay: Control = null
+## Исход последнего battle_finished (won/boss_won) — для «Продолжить».
+var _finish_outcome := ""
 
 
 func _ready() -> void:
@@ -79,7 +92,16 @@ func _ready() -> void:
 		_stage_index = clampi(int(_run.battle_snapshot.get("stage_index", 0)), 0, maxi(phases.size() - 1, 0))
 	else:
 		_stage_index = 0
-	_build_briefing()
+	if _resume:
+		# «Продолжить» (13.7): брифинг не обязателен — стадия уже начата.
+		var content := ContentDB.get_content()
+		_stage = _runner.restore_stage(_run, content)
+		if _stage == null:
+			App.goto_scene("map")
+			return
+		_start_battle()
+	else:
+		_build_briefing()
 
 
 func _find_encounter(encounter_id: String) -> Dictionary:
@@ -286,15 +308,16 @@ func _on_to_battle_pressed() -> void:
 		App.goto_scene("map")
 		return
 	SaveService.save_run(_run)
-	_show_board()
+	_start_battle()
 
 
 # ============================================================================
-# Бой: доска + HUD (11.3)
+# Бой: доска + HUD (11.3) + конвейер контроллера (13.7)
 # ============================================================================
 
-func _show_board() -> void:
-	_briefing_root.visible = false
+func _start_battle() -> void:
+	if _briefing_root != null:
+		_briefing_root.visible = false
 	_board_root = Control.new()
 	_board_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_board_root)
@@ -310,26 +333,248 @@ func _show_board() -> void:
 	_board_root.add_child(_board)
 	_board.render(_stage)
 	# Ввод: единый контроллер (drag + click-click + клавиатура, 11.4).
+	# M6C: чёрные — AI; интерактивный цвет только БЕЛЫЕ (в свой ход).
 	_board_input = BoardInputController.new()
 	_board.add_child(_board_input)
 	_board_input.setup(_board)
 	_board_input.set_state(_stage)
-	_board_input.set_interactive_color(_stage.side_to_move)
+	_board_input.set_interactive_color(C.WHITE)
 	_board_input.move_requested.connect(_on_move_requested)
 	_board_input.selection_changed.connect(_on_selection_changed)
 	_board_input.set_input_enabled(true)
-	# Каркас FSM боя (13.7; поведение — M6C).
-	_battle_controller = BattleController.new()
+	# Контроллер боя (13.7; логика — presentation/, 16.4).
+	_battle_controller = BattleController.new(ContentDB.get_content())
 	_battle_controller.run_state = _run
 	_battle_controller.encounter_runner = _runner
 	_battle_controller.encounter_id = StringName(_encounter_id)
 	_battle_controller.stage_index = _stage_index
 	_battle_controller.stage = _stage
+	_battle_controller.encounter = _encounter
 	add_child(_battle_controller)
-	_battle_controller.enter_state(BattleController.State.WAITING_INPUT)
+	_wire_controller()
 	_build_hud()
 	_refresh_hud()
+	if str(_encounter.get("tier", "")) == "boss":
+		AudioService.play_sfx("boss_intro")
+	_battle_controller.enter_state(BattleController.State.WAITING_INPUT)
 
+
+## Связка сигналов контроллера со сценой (13.7: сцена — представление).
+func _wire_controller() -> void:
+	_battle_controller.state_changed.connect(_on_controller_state)
+	_battle_controller.move_applied.connect(_on_move_applied)
+	_battle_controller.unlock_shown.connect(_on_unlock_shown)
+	_battle_controller.unlock_queue_done.connect(_on_unlock_queue_done)
+	_battle_controller.draft_ready.connect(_on_draft_ready)
+	_battle_controller.draft_queue_done.connect(_on_draft_queue_done)
+	_battle_controller.draft_resolved.connect(_on_draft_resolved)
+	_battle_controller.phase_transition_ready.connect(_on_phase_transition)
+	_battle_controller.battle_finished.connect(_on_battle_finished)
+	_battle_controller.paused_changed.connect(_on_paused_changed)
+
+
+func _on_controller_state(next: BattleController.State) -> void:
+	if _battle_controller != null and _battle_controller.stage != null:
+		_stage = _battle_controller.stage
+	_set_turn_label(next == BattleController.State.AI_THINKING)
+	_refresh_input_state()
+	if _board != null and _stage != null:
+		_board.render(_stage)
+		if _board_input != null:
+			_board_input.set_state(_stage)
+	_refresh_hud()
+	if _pause_button != null:
+		_pause_button.disabled = not _can_pause()
+
+
+## Ввод по доске: только WAITING_INPUT и не на паузе (13.7).
+func _refresh_input_state() -> void:
+	if _board_input == null or _battle_controller == null:
+		return
+	var can_play: bool = _battle_controller.state == BattleController.State.WAITING_INPUT and not _battle_controller.paused
+	_board_input.set_input_enabled(can_play)
+
+
+func _on_move_applied(_move: Move, events: Array, _is_player: bool) -> void:
+	_stage = _battle_controller.stage
+	_board.render(_stage)
+	_board_input.set_state(_stage)
+	_play_event_sounds(events)
+	_schedule_anim_done(events)
+
+
+## Базовая анимация M6C: звук событий + короткая пауза темпа (слайды/частицы/
+## наклон — M7; 12.3). Пауза НЕ останавливает таймер (полировка — M7).
+func _schedule_anim_done(events: Array) -> void:
+	var delay := clampf(0.25 + 0.05 * float(events.size()), 0.25, 0.6)
+	var speed := int(Settings.get_setting(Settings.KEY_ANIMATION_SPEED))
+	delay *= 100.0 / maxf(1.0, float(speed))
+	await get_tree().create_timer(delay).timeout
+	if is_inside_tree() and is_instance_valid(_battle_controller):
+		_battle_controller.move_animation_done()
+
+
+## Звуки событий хода (12.5; полный звуковой слой — M7).
+func _play_event_sounds(events: Array) -> void:
+	for event_variant in events:
+		var event: Dictionary = event_variant
+		match StringName(str(event.get("type", ""))):
+			GameEvents.PIECE_CAPTURED:
+				var captured_type := StringName(str(event.get("captured_type", "")))
+				var heavy: bool = captured_type == C.TYPE_QUEEN or captured_type == C.TYPE_ROOK
+				AudioService.play_sfx("capture_heavy" if heavy else "capture")
+			GameEvents.CHECK:
+				AudioService.play_sfx("check")
+			GameEvents.PROMOTED:
+				AudioService.play_sfx("promote")
+			GameEvents.CASTLED, GameEvents.SPECIAL_MOVE, GameEvents.PHOENIX_ARMED, \
+			GameEvents.PHOENIX_RETURNED, GameEvents.LAST_STAND_TRIGGERED:
+				AudioService.play_sfx("special_move")
+			GameEvents.SWAP_APPLIED:
+				AudioService.play_sfx("swap")
+			_:
+				pass
+	if _stage != null and _stage.status != C.STATUS_ONGOING and _stage.end_reason == C.END_REASON_CHECKMATE:
+		AudioService.play_sfx("checkmate")
+
+
+# ============================================================================
+# Оверлеи контроллера: уведомления / черновики / фаза / итоги
+# ============================================================================
+
+func _on_unlock_shown(notification: Dictionary) -> void:
+	if _unlock_overlay == null:
+		_unlock_overlay = UnlockOverlay.new()
+		_unlock_overlay.closed.connect(_on_unlock_closed)
+		_board_root.add_child(_unlock_overlay)
+	_unlock_overlay.setup(notification)
+
+
+func _on_unlock_closed() -> void:
+	if _battle_controller != null:
+		_battle_controller.unlock_closed()
+
+
+func _on_unlock_queue_done() -> void:
+	if _unlock_overlay != null:
+		_unlock_overlay.queue_free()
+		_unlock_overlay = null
+
+
+func _on_draft_ready(payload: Dictionary) -> void:
+	if _draft_overlay == null:
+		_draft_overlay = DraftOverlay.new()
+		_draft_overlay.draft_picked.connect(_on_draft_picked)
+		_board_root.add_child(_draft_overlay)
+	_draft_overlay.setup(payload)
+	AudioService.play_sfx("level_up")
+
+
+func _on_draft_picked(ability_id: StringName) -> void:
+	if _battle_controller != null:
+		_battle_controller.draft_chosen(ability_id)
+
+
+func _on_draft_queue_done() -> void:
+	if _draft_overlay != null:
+		_draft_overlay.queue_free()
+		_draft_overlay = null
+
+
+func _on_draft_resolved(_pick_result: Dictionary) -> void:
+	# Способность выдана живым фигурам героя — перерисовать доску (пипсы) + HUD.
+	if _battle_controller != null:
+		_stage = _battle_controller.stage
+	if _board != null:
+		_board.render(_stage)
+	_refresh_hud()
+
+
+func _on_phase_transition(next_stage_index: int) -> void:
+	_stage_index = next_stage_index
+	_stage = _battle_controller.stage
+	_board.render(_stage)
+	_board_input.set_state(_stage)
+	_refresh_hud()
+	AudioService.play_sfx("boss_phase")
+	_show_phase_overlay()
+
+
+## Интро фазы босса (9.1): экран/оверлей -> «Продолжить» -> WAITING_INPUT.
+func _show_phase_overlay() -> void:
+	var phase := _phase()
+	var overlay := Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_board_root.add_child(overlay)
+	# Anchors после add_child (ВНУТРИ дерева) — грабли M6B.
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.55)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(bg)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(center)
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiTheme.frame_style())
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	var header := UiFactory.label(tr("UI_PHASE_HEADER").format({"n": _stage_index + 1}))
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	box.add_child(header)
+	var title := UiFactory.title_label(tr(str(phase.get("name_key", ""))))
+	box.add_child(title)
+	var intro := UiFactory.label(tr(str(phase.get("intro_key", ""))))
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	intro.custom_minimum_size = Vector2(480, 0)
+	box.add_child(intro)
+	var button := UiFactory.button(tr("UI_CONTINUE"))
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.pressed.connect(func():
+		overlay.queue_free()
+		if _phase_overlay == overlay:
+			_phase_overlay = null
+		if _battle_controller != null:
+			_battle_controller.phase_done())
+	box.add_child(button)
+	_phase_overlay = overlay
+	if button.is_inside_tree():
+		button.grab_focus()
+
+
+func _on_battle_finished(payload: Dictionary) -> void:
+	_finish_outcome = str(payload.get("outcome", "won"))
+	if _finish_outcome == "lost":
+		AudioService.play_sfx("defeat")
+		App.goto_scene("run_result")
+		return
+	# won/boss_won — BattleResult; «Продолжить» -> карта или RunResult (босс).
+	if _result_overlay == null:
+		_result_overlay = BattleResult.new()
+		_result_overlay.continue_pressed.connect(_on_result_continue)
+		_board_root.add_child(_result_overlay)
+	_result_overlay.setup(payload, _run)
+
+
+func _on_result_continue() -> void:
+	if _battle_controller != null:
+		# complete_node + очистка снимка + сохранение run.json на состояние карты.
+		_battle_controller.finalize_encounter()
+	if _finish_outcome == "boss_won":
+		App.goto_scene("run_result")
+	else:
+		App.goto_scene("map")
+
+
+# ============================================================================
+# HUD (11.3)
+# ============================================================================
 
 func _build_hud() -> void:
 	# Верхняя полоса (11.3): название встречи/фазы + очередь хода + «В меню».
@@ -406,32 +651,104 @@ func _build_hud() -> void:
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(spacer2)
 	var help_button := UiFactory.button(tr("UI_HELP"))
-	help_button.pressed.connect(func(): App.goto_scene("help"))
+	# M6C: справка — оверлей поверх боя (состояние боя не теряется).
+	help_button.pressed.connect(func(): _open_overlay_scene("help"))
 	bottom.add_child(help_button)
-	var pause_button := UiFactory.button(tr("UI_PAUSE"))
-	pause_button.pressed.connect(_on_pause_pressed)
-	bottom.add_child(pause_button)
+	_pause_button = UiFactory.button(tr("UI_PAUSE"))
+	_pause_button.pressed.connect(_on_pause_pressed)
+	bottom.add_child(_pause_button)
 	# Нижняя контекстная подсказка (11.3).
 	_hint_label = UiFactory.label("")
 	_hint_label.position = Vector2(40, 688)
 	_hint_label.size = Vector2(640, 28)
 	_hint_label.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	_board_root.add_child(_hint_label)
-	# Пауза — меню M6C; здесь заглушка.
-	_pause_dialog = AcceptDialog.new()
-	_pause_dialog.title = tr("UI_PAUSE")
-	_pause_dialog.dialog_text = tr("UI_PAUSE_STUB")
-	_pause_dialog.ok_button_text = tr("UI_OK")
-	add_child(_pause_dialog)
-
-
-func _on_pause_pressed() -> void:
-	_pause_dialog.popup_centered()
 
 
 func _on_to_menu_pressed() -> void:
+	# Забег сохраняется на начало текущего боя (снимок записан в начале
+	# стадии); «Продолжить» перезапустит стадию (13.7 prompt).
 	SaveService.save_run(_run)
 	App.goto_scene("map")
+
+
+# ============================================================================
+# Пауза (13.7: ортогональный оверлей) + оверлеи настроек/справки
+# ============================================================================
+
+## Пауза доступна только в «игровых» состояниях: в черновике/уведомлении/
+## итогах/переходе фазы/брифинге — недоступна (prompt M6C).
+func _can_pause() -> bool:
+	if _battle_controller == null:
+		return false
+	match _battle_controller.state:
+		BattleController.State.WAITING_INPUT, BattleController.State.AI_THINKING, \
+		BattleController.State.ANIMATING_PLAYER_MOVE, BattleController.State.ANIMATING_AI_MOVE:
+			return true
+		_:
+			return false
+
+
+func _on_pause_pressed() -> void:
+	if not _can_pause():
+		return
+	if _pause_menu == null:
+		_pause_menu = PauseMenu.new()
+		_pause_menu.resume_requested.connect(_on_pause_resume)
+		_pause_menu.settings_requested.connect(func(): _open_overlay_scene("settings"))
+		_pause_menu.help_requested.connect(func(): _open_overlay_scene("help"))
+		_pause_menu.exit_requested.connect(_on_pause_exit)
+		_board_root.add_child(_pause_menu)
+	_pause_menu.open()
+	_battle_controller.set_paused(true)
+	_refresh_input_state()
+
+
+func _on_pause_resume() -> void:
+	if _battle_controller != null:
+		# set_paused(false) -> paused_changed: закрытие меню + ввод обратно
+		# (отложенный результат AI применится контроллером — «не терять»).
+		_battle_controller.set_paused(false)
+
+
+func _on_paused_changed(paused: bool) -> void:
+	if not paused and _pause_menu != null:
+		_pause_menu.close()
+	_refresh_input_state()
+	if _pause_button != null:
+		_pause_button.disabled = not _can_pause()
+
+
+func _on_pause_exit() -> void:
+	# Забег сохраняется на начало текущего боя (снимок уже записан —
+	# пересохраняем актуальное состояние; «Продолжить» перезапустит стадию).
+	SaveService.save_run(_run)
+	App.goto_scene("main_menu")
+
+
+## Оверлей-сцена (настройки/справка) поверх боя: состояние боя не теряется
+## (сцена не выгружается). Возврат — closed-сигнал сцены (кнопка/Esc).
+func _open_overlay_scene(scene_name: String) -> void:
+	if _overlay_scene != null:
+		return
+	var path: String = str(App.SCENE_PATHS.get(scene_name, ""))
+	if path.is_empty():
+		return
+	var packed: PackedScene = load(path)
+	if packed == null:
+		return
+	var instance := packed.instantiate()
+	_overlay_scene = instance
+	instance.closed.connect(_close_overlay_scene)
+	_board_root.add_child(instance)
+
+
+func _close_overlay_scene() -> void:
+	if _overlay_scene == null:
+		return
+	var instance := _overlay_scene
+	_overlay_scene = null
+	instance.queue_free()
 
 
 # ============================================================================
@@ -450,29 +767,45 @@ func _unhandled_input(event: InputEvent) -> void:
 			_debug_skip_battle()
 		KEY_F7:
 			_toggle_debug_overlay()
+		KEY_ESCAPE:
+			_on_esc_pressed()
 		_:
 			pass
 
 
-## F5: +10 XP всем героям (черновики за уровни — в pending_drafts; разрешение
-## оверлеев — M6C). XP синхронизируется в run и сохраняется.
+func _on_esc_pressed() -> void:
+	if _overlay_scene != null:
+		# Оверлей-сцены (настройки/справка) обрабатывают свой Esc сами (дети
+		# получают ввод ПЕРВЫМИ — проверено пробником); сюда доходит «пустой»
+		# Esc — закрыть оверлей.
+		_close_overlay_scene()
+		get_viewport().set_input_as_handled()
+		return
+	if _pause_menu != null and _pause_menu.visible:
+		return  # меню паузы обрабатывает Esc само (скрыть подтверждение/продолжить)
+	if _can_pause():
+		_on_pause_pressed()
+		get_viewport().set_input_as_handled()
+
+
+## F5: +10 XP всем героям (черновики — через очереди контроллера; бой
+## продолжается в WAITING_INPUT, без AI-хода). XP синхронизируется в run.
 func _debug_add_xp() -> void:
-	var events: Array = []
-	for hero: StringName in XpSystem.HERO_ORDER:
-		XpSystem.add_xp(_stage, hero, 10, events)
-	_runner._sync_heroes_from_state(_run, _stage)
-	SaveService.save_run(_run)
+	if _battle_controller == null or _battle_controller.state != BattleController.State.WAITING_INPUT:
+		print("Debug F5: доступен только в WAITING_INPUT")
+		return
+	_battle_controller.debug_add_xp(10)
 	_refresh_hud()
-	print("Debug F5: +10 XP всем героям (событий: %d, pending_drafts: %d)" % [events.size(), _stage.pending_drafts.size()])
+	print("Debug F5: +10 XP всем героям (pending_drafts: %d)" % [_stage.pending_drafts.size()])
 
 
-## F6: пропустить бой (победа белых). Полный finish_stage (XP-награда стадии,
-## подвиги, черновики, complete_node) — M6C (CHECKING_OUTCOME/RESULT).
+## F6: пропустить бой — победа белых и полный конвейер исхода (XP-награда
+## стадии, подвиги, черновики, итог встречи).
 func _debug_skip_battle() -> void:
-	_stage.status = C.STATUS_WHITE_WON
-	_board.render(_stage)
-	_refresh_hud()
-	print("Debug F6: бой пропущен — победа белых (полный finish_stage — M6C)")
+	if _battle_controller == null:
+		return
+	_battle_controller.debug_force_victory()
+	print("Debug F6: бой пропущен — победа белых (конвейер исхода)")
 
 
 ## F7: оверлей — способности врага (кто + что) + debug-состояние боя.
@@ -525,24 +858,17 @@ func _debug_state_text() -> String:
 
 
 # ============================================================================
-# Ходы M6B: apply_move локально (полный цикл с AI — M6C)
+# Ходы: BoardInputController -> BattleController.submit_move (13.7)
 # ============================================================================
 
 func _on_move_requested(from: int, to: int, ability_id: StringName, promotion: StringName) -> void:
+	if _battle_controller == null:
+		return
 	var move := _board_input.resolve_move(from, to, ability_id, promotion)
 	if move == null:
 		push_warning("Battle: ход (%d->%d) не найден среди легальных" % [from, to])
 		return
-	var result := Rules.apply_move(_stage, move)
-	_stage = result["state"]
-	_runner.after_move(_run, _stage, result["events"])
-	_board.render(_stage)
-	_board_input.set_state(_stage)
-	# M6B: ходят обе стороны без ИИ — интерактивный цвет = сторона хода.
-	_board_input.set_interactive_color(_stage.side_to_move)
-	if _battle_controller != null:
-		_battle_controller.stage = _stage
-	_refresh_hud()
+	_battle_controller.submit_move(move)
 
 
 func _on_selection_changed(_from_square: int) -> void:
@@ -550,17 +876,16 @@ func _on_selection_changed(_from_square: int) -> void:
 
 
 func _refresh_hud() -> void:
-	_set_turn_label(false)
 	_moves_label.text = tr("UI_MOVE_COUNTER").format({"done": int(_stage.ply / 2), "max": int(_stage.move_limit_plies / 2)})
 	_refresh_status()
 	_refresh_heroes()
 	_refresh_hint()
 
 
-## Индикатор очереди хода (11.3). M6B: всегда «Ваш ход»; «Противник думает…»
-## подключит M6C (AI_THINKING).
+## Индикатор очереди хода (11.3): «Ваш ход» / «Противник думает…» (AI_THINKING).
 func _set_turn_label(thinking: bool) -> void:
-	_turn_label.text = tr("UI_TURN_AI") if thinking else tr("UI_TURN_YOURS")
+	if _turn_label != null:
+		_turn_label.text = tr("UI_TURN_AI") if thinking else tr("UI_TURN_YOURS")
 
 
 func _refresh_status() -> void:
@@ -621,6 +946,3 @@ func _refresh_hint() -> void:
 		else:
 			text = tr("UI_HINT_SELECT")
 	_hint_label.text = text
-	# Завершённая стадия: ввод заблокирован (итог стадии/встречи — M6C).
-	if _board_input != null:
-		_board_input.set_input_enabled(_stage.status == C.STATUS_ONGOING)

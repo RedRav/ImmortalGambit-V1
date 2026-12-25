@@ -17,6 +17,15 @@ static func play_ui_sound(sound_id: String) -> void:
 			audio.play_sfx(sound_id)
 
 
+## Запись подвига по id (каталог ContentDB.achievements — Array; M6C:
+## UnlockOverlay/BattleResult/RunResult показывают название+условие наград).
+static func achievement_record(achievement_id: String) -> Dictionary:
+	for entry in ContentDB.achievements:
+		if entry is Dictionary and str((entry as Dictionary).get("id", "")) == achievement_id:
+			return entry
+	return {}
+
+
 static func background() -> ColorRect:
 	var rect := ColorRect.new()
 	rect.color = UiTheme.BG

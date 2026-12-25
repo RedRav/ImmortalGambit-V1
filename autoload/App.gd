@@ -103,13 +103,18 @@ func start_new_run(seed_text: String = "") -> int:
 	return seed_value
 
 
-## Продолжить (11.1): активна только при валидном Незавершённом сохранении.
+## Продолжить (11.1, 13.7/M6C): активна только при валидном Незавершённом
+## сохранении. Если есть battle_snapshot (бой начат, не завершён) — СРАЗУ в
+## бой (восстановление стадии из снимка, без брифинга); иначе — на карту.
 func continue_run() -> bool:
 	var run := SaveService.load_run()
 	if run == null:
 		push_warning("App: continue — нет валидного сохранения")
 		return false
-	goto_scene("map", {"continue": true})
+	if not run.finished and not run.battle_snapshot.is_empty() and run.current_node_id != "":
+		goto_scene("battle", {"resume": true})
+	else:
+		goto_scene("map", {"continue": true})
 	return true
 
 

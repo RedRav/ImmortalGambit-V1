@@ -312,6 +312,124 @@ func test_board_input_promotion_overlay_open() -> void:
 
 
 # ============================================================================
+# M6C: BattleController (чистые функции) + оверлеи (конструкция)
+# ============================================================================
+
+## Контекст подвига "encounter_won" (13.8): обычный/босс. Чистая статическая
+## функция контроллера — реплика EncounterRunner.finish_stage.
+func test_battle_controller_encounter_context() -> void:
+	var run := RunState.new_run(11)
+	run.encounter_stats.reset_for_encounter(&"act1_militia")
+	run.encounter_stats.on_white_loss()
+	run.encounter_stats.on_promotion_to_queen()
+	run.run_stats.queen_captured_count = 1
+	var stage := GameState.from_standard()
+	var regular := {"id": "act1_militia", "tier": "regular"}
+	var ctx_regular: Dictionary = BattleController.build_encounter_context(run, regular, stage)
+	assert_eq(str(ctx_regular.get("encounter_id", "")), "act1_militia", "ctx: encounter_id")
+	assert_eq(str(ctx_regular.get("tier", "")), "regular", "ctx: tier")
+	assert_eq(int(ctx_regular.get("white_losses", -1)), 1, "ctx: white_losses")
+	assert_true(bool(ctx_regular.get("promoted_to_queen", false)), "ctx: promoted_to_queen")
+	assert_false(ctx_regular.has("boss"), "ctx: у не-босса НЕТ boss-полей")
+	var boss := {"id": "act1_iron_king", "tier": "boss"}
+	var ctx_boss: Dictionary = BattleController.build_encounter_context(run, boss, stage)
+	assert_true(ctx_boss.has("boss"), "ctx: у босса есть boss-поля")
+	var boss_ctx: Dictionary = ctx_boss.get("boss", {})
+	var counts: Dictionary = boss_ctx.get("white_piece_counts", {})
+	# Стандартная позиция: 16 белых фигур (total).
+	assert_eq(int(counts.get("total", 0)), 16, "boss ctx: white_piece_counts полной позиции")
+	assert_eq(int(boss_ctx.get("queen_captured_count", -1)), 1, "boss ctx: queen_captured_count")
+
+
+## DraftOverlay (11.5): карточки в момент показа, счётчик, бейдж «Новое!».
+func test_draft_overlay_builds() -> void:
+	Settings.ensure_localization()
+	# --script режим: _ready автозагрузок ПОСЛЕ раннера — контент вручную.
+	assert_true(ContentDB.load_all(), "ContentDB.load_all: %s" % str(ContentDB.load_errors))
+	var overlay := DraftOverlay.new()
+	_created.append(overlay)
+	var payload := {
+		"hero": &"king", "level": 2,
+		"cards": [&"king_double_step", &"king_swap"],
+		"new_ids": [&"king_swap"],
+		"index": 1, "total": 2,
+	}
+	overlay.setup(payload)
+	assert_true(overlay.visible, "оверлей показан")
+	assert_eq(overlay._cards.size(), 2, "2 карточки")
+	assert_eq(overlay.get_card_ids(), [&"king_double_step", &"king_swap"], "ID карточек в порядке пула")
+	assert_true(overlay._title_label.text.contains("2"), "заголовок: уровень героя")
+	assert_true(overlay._counter_label.visible, "счётчик виден при total>1")
+	assert_true(overlay._counter_label.text.contains("1"), "счётчик: «Черновик 1 из 2»")
+	# Выбор: карточка -> draft_picked (сигнал).
+	var picked: Array = []
+	overlay.draft_picked.connect(func(id: StringName): picked.append(id))
+	overlay._pick(overlay._cards[1])
+	assert_eq(picked, [&"king_swap"], "выбор карточки -> draft_picked")
+
+
+## UnlockOverlay (11.7): подвиг + способности, кнопка «Продолжить» -> closed.
+func test_unlock_overlay_builds() -> void:
+	Settings.ensure_localization()
+	assert_true(ContentDB.load_all(), "ContentDB.load_all: %s" % str(ContentDB.load_errors))
+	var overlay := UnlockOverlay.new()
+	_created.append(overlay)
+	var closed_count: Array[int] = [0]
+	overlay.closed.connect(func(): closed_count[0] += 1)
+	overlay.setup({"achievements": ["ach_first_capture"], "abilities": ["pawn_bayonet"]})
+	assert_true(overlay.visible, "оверлей показан")
+	assert_true(overlay._content_box.get_child_count() > 2, "содержимое: заголовок+подвиг+карточки+кнопка")
+	overlay._on_continue_pressed()
+	assert_false(overlay.visible, "кнопка закрывает оверлей")
+	assert_eq(closed_count[0], 1, "сигнал closed")
+
+
+## PauseMenu: 4 кнопки + подтверждение выхода (скрыто до запроса).
+func test_pause_menu_builds() -> void:
+	Settings.ensure_localization()
+	var menu := PauseMenu.new()
+	_created.append(menu)
+	menu.open()
+	assert_true(menu.visible, "меню открыт")
+	var exit_count: Array[int] = [0]
+	menu.exit_requested.connect(func(): exit_count[0] += 1)
+	menu._on_exit_pressed()
+	assert_true(menu._confirm_overlay.visible, "«Выйти в меню» -> подтверждение")
+	menu._on_exit_confirmed()
+	assert_false(menu._confirm_overlay.visible, "подтверждение скрыто")
+	assert_eq(exit_count[0], 1, "exit_requested после подтверждения")
+
+
+## BattleResult: XP-строки + «Продолжить».
+func test_battle_result_builds() -> void:
+	Settings.ensure_localization()
+	assert_true(ContentDB.load_all(), "ContentDB.load_all: %s" % str(ContentDB.load_errors))
+	var overlay := BattleResult.new()
+	_created.append(overlay)
+	var run := RunState.new()
+	run.run_stats.total_captures = 5
+	var payload := {
+		"outcome": "won",
+		"xp_events": [{"type": GameEvents.XP_GAINED, "hero": "king", "amount": 4, "level": 2}],
+		"unlocks": [{"achievements": ["ach_flawless"], "abilities": ["rook_bastion"]}],
+	}
+	overlay.setup(payload, run)
+	assert_true(overlay.visible, "итоги показаны")
+	var texts: Array[String] = []
+	for child in overlay._content_box.get_children():
+		if child is Label:
+			texts.append((child as Label).text)
+		elif child is VBoxContainer:
+			for sub in (child as VBoxContainer).get_children():
+				if sub is Label:
+					texts.append((sub as Label).text)
+	var joined := " | ".join(texts)
+	assert_true(joined.contains("XP"), "XP-строка героев")
+	assert_true(joined.contains("Без потерь"), "новый подвиг (ach_flawless)")
+	assert_true(joined.contains("5"), "взято за забег: 5")
+
+
+# ============================================================================
 # Вспомогательные
 # ============================================================================
 

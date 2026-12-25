@@ -46,8 +46,32 @@ var run_stats: RunStats = RunStats.new()
 var encounter_stats: EncounterStats = EncounterStats.new()
 ## Снимок начала текущей стадии (14.3); формат — EncounterRunner.write_snapshot.
 var battle_snapshot: Dictionary = {}
+## Журнал открытий забега (run-scoped; M6C): подвиги/способности, полученные
+## В ЭТОМ забеге (из уведомлений ProfileService). Служит RunResult («новые за
+## забег») и бейджу «Новое!» черновиков (11.5: способность открыта подвигом
+## в этом забеге). Сериализуется (старые сохранения: пустые списки).
+var run_achievements: Array[StringName] = []
+var run_abilities: Array[StringName] = []
 var finished: bool = false
 var finish_result: String = ""
+
+
+## Записать открытия забега из уведомления ProfileService
+## ({achievements: Array, abilities: Array}); дубликаты игнорируются.
+func record_unlocks(notification: Dictionary) -> void:
+	for id_variant in notification.get("achievements", []):
+		var achievement := StringName(str(id_variant))
+		if not run_achievements.has(achievement):
+			run_achievements.append(achievement)
+	for id_variant in notification.get("abilities", []):
+		var ability := StringName(str(id_variant))
+		if not run_abilities.has(ability):
+			run_abilities.append(ability)
+
+
+## Способность открыта подвигом В ЭТОМ забеге (бейдж «Новое!» черновика, 11.5).
+func is_ability_new_in_run(ability_id: StringName) -> bool:
+	return run_abilities.has(StringName(str(ability_id)))
 
 
 ## Новый забег: карта (MapGenerator) + назначения (EncounterPicker) + герои
@@ -202,6 +226,8 @@ func to_dict() -> Dictionary:
 		"draft_counter": draft_counter,
 		"run_stats": run_stats.to_dict(),
 		"battle_snapshot": battle_snapshot.duplicate(true),
+		"run_achievements": _string_name_array(run_achievements),
+		"run_abilities": _string_name_array(run_abilities),
 		"finished": finished,
 		"finish_result": finish_result,
 	}
@@ -246,6 +272,11 @@ static func from_dict(data: Dictionary) -> RunState:
 				"abilities": _string_array(hero_data.get("abilities", [])),
 			}
 	state.draft_counter = int(data.get("draft_counter", 0))
+	# Журнал открытий (M6C): старые сохранения без ключей -> пустые списки.
+	for id in _string_array(data.get("run_achievements", [])):
+		state.run_achievements.append(StringName(id))
+	for id in _string_array(data.get("run_abilities", [])):
+		state.run_abilities.append(StringName(id))
 	var rs: Variant = data.get("run_stats", {})
 	if rs is Dictionary:
 		state.run_stats.from_dict(rs)
@@ -277,6 +308,8 @@ func clone() -> RunState:
 	copy.run_stats = run_stats.clone()
 	copy.encounter_stats = encounter_stats.clone()
 	copy.battle_snapshot = battle_snapshot.duplicate(true)
+	copy.run_achievements = run_achievements.duplicate()
+	copy.run_abilities = run_abilities.duplicate()
 	copy.finished = finished
 	copy.finish_result = finish_result
 	return copy
@@ -304,4 +337,12 @@ static func _string_array(source: Variant) -> Array[String]:
 	if source is Array:
 		for item in (source as Array):
 			result.append(str(item))
+	return result
+
+
+## Array[StringName] -> Array[String] (JSON-безопасная сериализация).
+static func _string_name_array(source: Array[StringName]) -> Array[String]:
+	var result: Array[String] = []
+	for item in source:
+		result.append(str(item))
 	return result
