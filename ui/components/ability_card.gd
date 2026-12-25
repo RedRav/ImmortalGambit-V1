@@ -31,6 +31,7 @@ var _view_timer: Timer
 var _icon_rect: TextureRect
 var _name_label: Label
 var _type_label: Label
+var _kind_icon: TextureRect
 var _desc_label: Label
 var _locked_label: Label
 var _badge_label: Label
@@ -59,9 +60,21 @@ func _init() -> void:
 	_name_label.add_theme_font_size_override("font_size", 18)
 	_name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_box.add_child(_name_label)
+	# M7 (12.2): иконка типа (ромб/круг/«!» — форма != цвет, 11.6) рядом с
+	# названием типа; file-first (AssetCatalog.kind_icon_path), фолбэк —
+	# цветной плейсхолдер цвета типа.
+	var type_row := HBoxContainer.new()
+	type_row.add_theme_constant_override("separation", 4)
+	name_box.add_child(type_row)
+	_kind_icon = TextureRect.new()
+	_kind_icon.custom_minimum_size = Vector2(14, 14)
+	_kind_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_kind_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_kind_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	type_row.add_child(_kind_icon)
 	_type_label = Label.new()
 	_type_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	name_box.add_child(_type_label)
+	type_row.add_child(_type_label)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
@@ -109,6 +122,8 @@ func _refresh() -> void:
 	_name_label.text = tr(str(_record.get("name_key", "")))
 	_type_label.text = _type_text(kind)
 	_type_label.add_theme_color_override("font_color", kind_color)
+	# M7 (12.2): иконка типа (file-first; нет файла — цветной плейсхолдер).
+	_kind_icon.texture = AssetCatalog.texture_for(AssetCatalog.kind_icon_path(kind), kind_color)
 	var params: Variant = _record.get("params", {})
 	if not (params is Dictionary):
 		params = {}

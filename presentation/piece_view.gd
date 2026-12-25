@@ -100,6 +100,17 @@ func set_selection_lift(value: bool) -> void:
 	position = base_position + (Vector2(0, -LIFT_PX) if value else Vector2.ZERO)
 
 
+## Подъём 2 px при наведении на свою фигуру (12.3 строка 1: 0.08 c). Не
+## действует при захвате/возврате/выборе — там трансформацией владеет
+## контроллер (begin_drag/return_to_cell/set_selection_lift).
+func set_hover_lift(value: bool) -> void:
+	if _lifted or _returning:
+		return
+	_kill_tween()
+	_tween = create_tween()
+	_tween.tween_property(self, "position:y", base_position.y - (2.0 if value else 0.0), 0.08)
+
+
 ## Позиция во время перетаскивания: центр (с учётом смещения/наклонa 12.4)
 ## и угол; вращение — вокруг центра клетки (pivot_offset).
 func set_drag_center(center: Vector2, angle: float) -> void:

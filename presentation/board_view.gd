@@ -269,8 +269,15 @@ func _draw_cells() -> void:
 	for square in 64:
 		var file := C.file_of(square)
 		var rank := C.rank_of(square)
-		var color := UiTheme.SQUARE_DARK if (file + rank) % 2 == 0 else UiTheme.SQUARE_LIGHT
-		draw_rect(Rect2(square_to_pos(square), Vector2(CELL, CELL)), color)
+		var light := (file + rank) % 2 != 0
+		var rect := Rect2(square_to_pos(square), Vector2(CELL, CELL))
+		# M7 (12.2): тайлы 80×80 с лёгкой пиксельной фактурой (file-first);
+		# нет файла — плоский цвет UiTheme (прежний вид).
+		var tex := AssetCatalog.board_tile_texture(light)
+		if tex != null:
+			draw_texture_rect(tex, rect, false, Color.WHITE)
+		else:
+			draw_rect(rect, UiTheme.SQUARE_LIGHT if light else UiTheme.SQUARE_DARK)
 
 
 func _draw_overlays() -> void:

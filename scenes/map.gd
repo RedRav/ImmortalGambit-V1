@@ -283,10 +283,20 @@ class MapCanvas extends Control:
 	func _draw() -> void:
 		if _run == null:
 			return
+		_draw_background()
 		_draw_edges()
 		for node_id in _run.nodes.keys():
 			_draw_node(_run.nodes[node_id])
 		_draw_focus()
+
+	## M7 (12.2): фон карты — тёмное дерево (file-first); нет файла — плоский
+	## цвет (прежний вид).
+	func _draw_background() -> void:
+		var tex := AssetCatalog.map_background_texture()
+		if tex != null:
+			draw_texture_rect(tex, Rect2(Vector2.ZERO, SIZE), false, Color.WHITE)
+		else:
+			draw_rect(Rect2(Vector2.ZERO, SIZE), Color("#241c2b"))
 
 	func _draw_edges() -> void:
 		for node_id in _run.nodes.keys():
@@ -321,8 +331,15 @@ class MapCanvas extends Control:
 				fill = Color(0.16, 0.13, 0.2)
 				border = UiTheme.TEXT_DIM
 				border_width = 2.0
-		draw_circle(center, radius, fill)
-		draw_circle(center, radius, border, false, border_width)
+		# M7 (12.2): медальон-спрайт узла по состоянию (file-first); нет
+		# файла — прежний круг. Декор (череп/корона/галочка/маркер) — поверх.
+		var node_tex := AssetCatalog.map_node_texture(state)
+		if node_tex != null:
+			var diameter := radius * 2.0 + 8.0
+			draw_texture_rect(node_tex, Rect2(center - Vector2(diameter, diameter) * 0.5, Vector2(diameter, diameter)), false, Color.WHITE)
+		else:
+			draw_circle(center, radius, fill)
+			draw_circle(center, radius, border, false, border_width)
 		# Тип узла — форма/размер/иконка (11.6: цвет не единственный носитель).
 		if tier == "elite":
 			_draw_skull_eyes(center, radius)

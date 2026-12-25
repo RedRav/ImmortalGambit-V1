@@ -52,6 +52,77 @@ static func piece_texture(type: StringName, white: bool) -> Texture2D:
 	return texture
 
 
+# ============================================================================
+# Пути M7 (12.2): все file-first — отсутствие файла не роняет игру.
+# Текстуры без «цветного» фолбэка (тайлы/узлы/частицы/UI) возвращают null —
+# вызывающая сторона рисует плоский цвет/процедурную графику.
+# ============================================================================
+
+## Тайл доски: светлая/тёмная клетка 80×80 (12.2).
+static func board_tile_path(light: bool) -> String:
+	return "res://assets/board/tile_%s.png" % ("light" if light else "dark")
+
+
+## Текстура тайла или null (BoardView рисует плоский цвет UiTheme).
+static func board_tile_texture(light: bool) -> Texture2D:
+	return _load_texture(board_tile_path(light))
+
+
+## Иконка типа способности (активная/пассивная/триггер, 12.2).
+static func kind_icon_path(kind: String) -> String:
+	return "res://assets/ui/kinds/%s.png" % kind
+
+
+## Текстура частицы (dust/spark) или null (Juice рисует квадрат).
+static func particle_path(kind: String) -> String:
+	return "res://assets/particles/%s.png" % kind
+
+
+static func particle_texture(kind: String) -> Texture2D:
+	return _load_texture(particle_path(kind))
+
+
+## Вспышка (радиальный градиент) и виньетка (12.3).
+static func flash_texture() -> Texture2D:
+	return _load_texture("res://assets/particles/flash.png")
+
+
+static func vignette_texture() -> Texture2D:
+	return _load_texture("res://assets/particles/vignette.png")
+
+
+## Фон карты (тёмное дерево, 12.2) или null (плоский цвет).
+static func map_background_texture() -> Texture2D:
+	return _load_texture("res://assets/map/background.png")
+
+
+## Медальон узла карты по состоянию (unvisited/available/current/visited)
+## или null (MapCanvas рисует круг).
+static func map_node_texture(node_state: String) -> Texture2D:
+	return _load_texture("res://assets/map/node_%s.png" % node_state)
+
+
+## UI 9-slice текстура (panel/button_*/card/frame/... — UiTheme) или null
+## (StyleBoxFlat).
+static func ui_texture(name: String) -> Texture2D:
+	return _load_texture("res://assets/ui/textures/%s.png" % name)
+
+
+## Загрузка текстуры по пути; нет файла/не Texture2D -> null (без плачущего
+## плейсхолдера — вызывающая сторона сама решает, чем заменить).
+static func _load_texture(path: String) -> Texture2D:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return null
+	var cache_key := "load|" + path
+	if _texture_cache.has(cache_key):
+		return _texture_cache[cache_key] as Texture2D
+	var loaded: Variant = load(path)
+	if loaded is Texture2D:
+		_texture_cache[cache_key] = loaded
+		return loaded as Texture2D
+	return null
+
+
 ## Процедурный плейсхолдер: цветной прямоугольник (кэш по цвету).
 static func _placeholder(color: Color) -> Texture2D:
 	var key := color.to_html(false)

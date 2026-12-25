@@ -8,6 +8,10 @@
 class_name HeroCard
 extends PanelContainer
 
+## Герой карточки (M7: вспышка карточки героя при открытии черновика,
+## 12.3 строка 11 — сцена ищет карточку по hero_id).
+var hero_id := StringName()
+
 var _icon_rect: TextureRect
 var _name_label: Label
 var _level_label: Label
@@ -52,6 +56,7 @@ func _init() -> void:
 func setup(hero_id: StringName, xp: int, level: int, abilities: Array, tooltip: AbilityTooltip, remaining: Dictionary = {}) -> void:
 	_tooltip = tooltip
 	_remaining = remaining
+	self.hero_id = hero_id
 	_icon_rect.texture = AssetCatalog.piece_texture(hero_id, true)
 	_name_label.text = tr("HERO_" + str(hero_id).to_upper() + "_NAME")
 	_level_label.text = tr("UI_HERO_LEVEL").format({"level": level})

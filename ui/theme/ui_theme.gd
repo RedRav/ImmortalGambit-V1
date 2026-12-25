@@ -64,6 +64,45 @@ static func _load_font(path: String) -> Font:
 
 
 # --- Билдеры StyleBox -------------------------------------------------------
+# M7 (12.2): ФИКСИРОВАННЫЕ палитрой стили — 9-slice StyleBoxTexture (файлы
+# assets/ui/textures/, AssetCatalog file-first); при отсутствии файла —
+# StyleBoxFlat (прежний вид). ПАРАМЕТРИЗОВАННЫЕ (panel_style с цветами
+# вызывающей стороны) — всегда StyleBoxFlat (цвет не выразить текстурой).
+
+static var _tex_style_cache: Dictionary = {}
+
+## 9-slice стиль по имени текстуры (AssetCatalog.ui_texture); нет файла -> null.
+## content: поля контента [left, top, right, bottom] (px); expand — отступ
+## рамки наружу (фокус-состояние кнопки).
+static func _texture_style(name: String, content: Array = [12, 8, 12, 8], expand: float = 0.0) -> StyleBoxTexture:
+	var cache_key := name + "|" + str(content) + "|" + str(expand)
+	if _tex_style_cache.has(cache_key):
+		return _tex_style_cache[cache_key] as StyleBoxTexture
+	var texture := AssetCatalog.ui_texture(name)
+	var style: StyleBoxTexture = null
+	if texture != null:
+		style = StyleBoxTexture.new()
+		style.texture = texture
+		# Поле 9-slice = рамка текстуры (генератор: 32×32, рамка 2 px, поле 8).
+		style.texture_margin_left = 8
+		style.texture_margin_right = 8
+		style.texture_margin_top = 8
+		style.texture_margin_bottom = 8
+		style.content_margin_left = float(content[0])
+		style.content_margin_top = float(content[1])
+		style.content_margin_right = float(content[2])
+		style.content_margin_bottom = float(content[3])
+		if expand > 0.0:
+			style.set_expand_margin_all(expand)
+	_tex_style_cache[cache_key] = style
+	return style
+
+
+## Основная панель (UiFactory.panel по умолчанию): 9-slice или плоская.
+static func main_panel_style() -> StyleBox:
+	var style := _texture_style("panel")
+	return style if style != null else panel_style(PANEL)
+
 
 static func panel_style(bg: Color, border: Color = Color(0, 0, 0, 0), radius: int = 6, border_width: int = 1) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -78,26 +117,41 @@ static func panel_style(bg: Color, border: Color = Color(0, 0, 0, 0), radius: in
 	return style
 
 
-static func card_style(unlocked: bool) -> StyleBoxFlat:
+static func card_style(unlocked: bool) -> StyleBox:
 	if unlocked:
+		var style := _texture_style("card")
+		if style != null:
+			return style
 		return panel_style(PANEL, PURPLE, 6, 1)
 	# Закрытая карта: затемнение + почти невидимая рамка (11.8).
 	return panel_style(PANEL.darkened(0.3), Color(1, 1, 1, 0.12), 6, 1)
 
 
-static func row_style() -> StyleBoxFlat:
-	return panel_style(PANEL.darkened(0.15), Color(1, 1, 1, 0.08), 6, 1)
+static func row_style() -> StyleBox:
+	var style := _texture_style("row")
+	return style if style != null else panel_style(PANEL.darkened(0.15), Color(1, 1, 1, 0.08), 6, 1)
 
 
 ## Пять состояний кнопки (12.1): обычная / наведение / нажатие /
 ## недоступная / фокус. Фокус — золотая рамка с отступом (видимый фокус, 11.6).
+## M7: 9-slice текстуры (assets/ui/textures/button_*.png), fallback — плоские.
 static func button_state_styles() -> Dictionary:
-	var normal := panel_style(PANEL, PURPLE.darkened(0.35), 4, 1)
-	var hover := panel_style(PANEL.lightened(0.08), GOLD, 4, 1)
-	var pressed := panel_style(PANEL.darkened(0.12), GOLD, 4, 1)
-	var disabled := panel_style(PANEL.darkened(0.35), Color(1, 1, 1, 0.1), 4, 1)
-	var focus := panel_style(Color(0, 0, 0, 0), GOLD, 4, 2)
-	focus.set_expand_margin_all(2.0)
+	var normal: StyleBox = _texture_style("button_normal")
+	if normal == null:
+		normal = panel_style(PANEL, PURPLE.darkened(0.35), 4, 1)
+	var hover: StyleBox = _texture_style("button_hover")
+	if hover == null:
+		hover = panel_style(PANEL.lightened(0.08), GOLD, 4, 1)
+	var pressed: StyleBox = _texture_style("button_pressed")
+	if pressed == null:
+		pressed = panel_style(PANEL.darkened(0.12), GOLD, 4, 1)
+	var disabled: StyleBox = _texture_style("button_disabled")
+	if disabled == null:
+		disabled = panel_style(PANEL.darkened(0.35), Color(1, 1, 1, 0.1), 4, 1)
+	var focus: StyleBox = _texture_style("button_focus", [12, 8, 12, 8], 2.0)
+	if focus == null:
+		focus = panel_style(Color(0, 0, 0, 0), GOLD, 4, 2)
+		focus.set_expand_margin_all(2.0)
 	return {
 		"normal": normal,
 		"hover": hover,
@@ -107,52 +161,66 @@ static func button_state_styles() -> Dictionary:
 	}
 
 
-## Вкладка: активная — золотая нижняя линия (11.8). У StyleBoxFlat widths —
-## свойства (set_border_width_bottom НЕТ), поэтому присваивание.
-static func tab_style(active: bool) -> StyleBoxFlat:
-	var style := panel_style(PANEL, Color(1, 1, 1, 0.08), 4, 1)
-	style.set_border_width_all(0)
+## Вкладка: активная — золотая нижняя линия (11.8; в 9-slice текстура уже
+## содержит полосу). Fallback — StyleBoxFlat (widths — свойства, присваивание).
+static func tab_style(active: bool) -> StyleBox:
+	var style := _texture_style("tab_active" if active else "tab")
+	if style != null:
+		return style
+	var flat := panel_style(PANEL, Color(1, 1, 1, 0.08), 4, 1)
+	flat.set_border_width_all(0)
 	if active:
-		style.border_width_bottom = 3
-		style.border_color = GOLD
+		flat.border_width_bottom = 3
+		flat.border_color = GOLD
 	else:
-		style.bg_color = PANEL.darkened(0.25)
-	return style
+		flat.bg_color = PANEL.darkened(0.25)
+	return flat
 
 
 ## Золотая печать «Выполнено» (11.8).
-static func seal_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = GOLD
-	style.border_color = WHITE_PIECE_GOLD
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 4.0
-	style.content_margin_bottom = 4.0
-	return style
+static func seal_style() -> StyleBox:
+	var style := _texture_style("seal", [10, 4, 10, 4])
+	if style != null:
+		return style
+	var flat := StyleBoxFlat.new()
+	flat.bg_color = GOLD
+	flat.border_color = WHITE_PIECE_GOLD
+	flat.set_border_width_all(2)
+	flat.set_corner_radius_all(10)
+	flat.content_margin_left = 10.0
+	flat.content_margin_right = 10.0
+	flat.content_margin_top = 4.0
+	flat.content_margin_bottom = 4.0
+	return flat
 
 
 ## Рамка подвига / оверлей закрытой карты (11.8, 12.1).
-static func frame_style() -> StyleBoxFlat:
-	return panel_style(PANEL, GOLD, 8, 2)
+static func frame_style() -> StyleBox:
+	var style := _texture_style("frame")
+	return style if style != null else panel_style(PANEL, GOLD, 8, 2)
 
 
-static func locked_overlay_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0.35)
-	style.set_corner_radius_all(6)
-	return style
+static func locked_overlay_style() -> StyleBox:
+	var style := _texture_style("locked", [0, 0, 0, 0])
+	if style != null:
+		return style
+	var flat := StyleBoxFlat.new()
+	flat.bg_color = Color(0, 0, 0, 0.35)
+	flat.set_corner_radius_all(6)
+	return flat
 
 
 static func xp_bar_styles() -> Dictionary:
-	var background := StyleBoxFlat.new()
-	background.bg_color = BLACK_PIECE_SHADE
-	background.set_corner_radius_all(3)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = GOLD
-	fill.set_corner_radius_all(3)
+	var background: StyleBox = _texture_style("xp_bar_bg", [0, 0, 0, 0])
+	if background == null:
+		background = StyleBoxFlat.new()
+		background.bg_color = BLACK_PIECE_SHADE
+		background.set_corner_radius_all(3)
+	var fill: StyleBox = _texture_style("xp_bar_fill", [0, 0, 0, 0])
+	if fill == null:
+		fill = StyleBoxFlat.new()
+		fill.bg_color = GOLD
+		fill.set_corner_radius_all(3)
 	return {"background": background, "fill": fill}
 
 

@@ -61,7 +61,10 @@ static func title_label(text: String) -> Label:
 
 static func panel(bg: Color = UiTheme.PANEL, border: Color = Color(0, 0, 0, 0)) -> PanelContainer:
 	var result := PanelContainer.new()
-	result.add_theme_stylebox_override("panel", UiTheme.panel_style(bg, border))
+	# M7 (12.2): панели по умолчанию — 9-slice текстура (file-first);
+	# параметризованные цвета (тултип и т.п.) — плоский StyleBoxFlat.
+	var style: StyleBox = UiTheme.main_panel_style() if bg == UiTheme.PANEL and border == Color(0, 0, 0, 0) else UiTheme.panel_style(bg, border)
+	result.add_theme_stylebox_override("panel", style)
 	return result
 
 

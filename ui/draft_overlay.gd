@@ -123,6 +123,16 @@ func setup(payload: Dictionary) -> void:
 		_cards.append(card)
 	_cards_box.visible = not cards.is_empty()
 	_notice_box.visible = cards.is_empty()
+	# M7 (12.3 строка 11): карточки «выезжают снизу» — ряд скользит вверх +
+	# проявление (0.22 с). _cards_box — ребёнок обычного Control (позиция
+	# свободна, контейнер её не перетирает).
+	if not cards.is_empty():
+		_cards_box.modulate.a = 0.0
+		_cards_box.position = Vector2(0, 24)
+		var entrance := create_tween()
+		entrance.set_parallel(true)
+		entrance.tween_property(_cards_box, "modulate:a", 1.0, 0.22)
+		entrance.tween_property(_cards_box, "position", Vector2(0, 0), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	# Фокус на первую карточку (Tab/стрелки/Enter — 11.2); guard: вне дерева
 	# grab_focus ERR_FAILs (грабли M6B).
 	if not _cards.is_empty() and _cards[0].is_inside_tree():
@@ -138,8 +148,7 @@ func _pick(card: AbilityCard) -> void:
 		return
 	_picked = true
 	UiFactory.play_ui_sound("card_pick")
-	_flash(card)
-	draft_picked.emit(card.ability_id)
+	_fly_card_to_hero(card)
 
 
 func _pick_id(ability_id: StringName) -> void:
@@ -150,11 +159,34 @@ func _pick_id(ability_id: StringName) -> void:
 	draft_picked.emit(ability_id)
 
 
-## Базовая вспышка выбора (полный визуал 12.3 — M7).
-func _flash(card: AbilityCard) -> void:
+## M7 (12.3 строка 12): выбор карточки — вспышка + «улёт в панель героя»
+## (0.18 с). Перерод из HBox (контейнер управляет позицией) в корень оверлея;
+## сигнал — ПОСЛЕ полёта (черновик не «прыгает» под карточкой).
+func _fly_card_to_hero(card: AbilityCard) -> void:
+	var ability_id := card.ability_id
+	# --script режим (тесты): оверлей вне дерева — твины не выполняются,
+	# emit сразу (иначе draft_picked не дошёл бы до раннера).
+	if not is_inside_tree():
+		draft_picked.emit(ability_id)
+		return
+	var start := card.get_global_position()
+	var parent := card.get_parent()
+	if parent != null:
+		parent.remove_child(card)
+	add_child(card)
+	card.position = start
+	card.pivot_offset = card.size * 0.5
+	card.modulate = Color(1.8, 1.7, 1.4)
+	var target := Vector2(980, 320)  # панель героев (11.3: x≈720…1240).
 	var tween := create_tween()
-	tween.tween_property(card, "modulate", Color(1.8, 1.7, 1.4), 0.08)
-	tween.tween_property(card, "modulate", Color.WHITE, 0.12)
+	tween.set_parallel(true)
+	tween.tween_property(card, "position", target, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(card, "scale", Vector2.ONE * 0.35, 0.18)
+	tween.tween_property(card, "modulate", Color(1, 1, 1, 0), 0.18)
+	tween.chain().tween_callback(func():
+		if is_instance_valid(card):
+			card.queue_free()
+		draft_picked.emit(ability_id))
 
 
 ## ID карточек слева направо (клавиши 1-3; probe-тесты).

@@ -104,6 +104,21 @@ func _flash_panel() -> void:
 	tween.finished.connect(func(): _flashing = false)
 
 
+## Центры карточек способностей (глобальные координаты) — для искр M7
+## (12.3 строка 13: «искры вокруг карточек»). Вызывать ПОСЛЕ кадра раскладки.
+func card_centers() -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	for child in _content_box.get_children():
+		var row := child as HBoxContainer
+		if row == null:
+			continue
+		for card_variant in row.get_children():
+			var card := card_variant as AbilityCard
+			if card != null:
+				result.append(card.get_global_rect().get_center())
+	return result
+
+
 func _on_continue_pressed() -> void:
 	visible = false
 	closed.emit()

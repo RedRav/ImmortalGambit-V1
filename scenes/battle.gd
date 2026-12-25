@@ -30,6 +30,12 @@ var _board: BoardView = null
 var _board_input: BoardInputController = null
 var _battle_controller: BattleController = null
 var _tooltip: AbilityTooltip = null
+# M7: контейнер доски (рамка+поле) — цель тряски (12.3: трясётся КОНТЕЙНЕР
+# доски, не весь UI); рамка — палитра босс-фазы; слой «отдачи» (частицы/
+# виньетка/вспышки/тряска/текст).
+var _board_wrap: Control = null
+var _board_frame: ColorRect = null
+var _juice: Juice = null
 
 var _briefing_root: Control = null
 var _board_root: Control = null
@@ -321,17 +327,26 @@ func _start_battle() -> void:
 	_board_root = Control.new()
 	_board_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_board_root)
+	# M7 (12.3/12.6): контейнер доски (рамка+поле) — ONLY он трясётся; HUD и
+	# оверлеи живут ВНЕ контейнера (в _board_root) и не дрожат.
+	_board_wrap = Control.new()
+	_board_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board_root.add_child(_board_wrap)
 	# Рамка доски #2A1F2D (11.3): 8 px вокруг поля 640; поле — в (40, 40).
-	var frame := ColorRect.new()
-	frame.color = UiTheme.BOARD_FRAME
-	frame.position = Vector2(32, 32)
-	frame.size = Vector2(656, 656)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_board_root.add_child(frame)
+	_board_frame = ColorRect.new()
+	_board_frame.color = UiTheme.BOARD_FRAME
+	_board_frame.position = Vector2(32, 32)
+	_board_frame.size = Vector2(656, 656)
+	_board_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_board_wrap.add_child(_board_frame)
 	_board = BoardView.new()
 	_board.position = Vector2(40, 40)
-	_board_root.add_child(_board)
+	_board_wrap.add_child(_board)
 	_board.render(_stage)
+	# M7: слой «отдачи» — над доской, ПОД оверлеями (те добавляются позже).
+	_juice = Juice.new()
+	_board_root.add_child(_juice)
+	_juice.shake_target = _board_wrap
 	# Ввод: единый контроллер (drag + click-click + клавиатура, 11.4).
 	# M6C: чёрные — AI; интерактивный цвет только БЕЛЫЕ (в свой ход).
 	_board_input = BoardInputController.new()
@@ -354,8 +369,13 @@ func _start_battle() -> void:
 	_wire_controller()
 	_build_hud()
 	_refresh_hud()
+	# Музыка боя (12.5): App.scene_changed уже включил «battle» — босс
+	# переопределяет тему; boss_intro — звук интро.
 	if str(_encounter.get("tier", "")) == "boss":
 		AudioService.play_sfx("boss_intro")
+		AudioService.play_music("boss")
+	else:
+		AudioService.play_music("battle")
 	_battle_controller.enter_state(BattleController.State.WAITING_INPUT)
 
 
@@ -395,18 +415,24 @@ func _refresh_input_state() -> void:
 	_board_input.set_input_enabled(can_play)
 
 
-func _on_move_applied(_move: Move, events: Array, _is_player: bool) -> void:
+func _on_move_applied(move: Move, events: Array, _is_player: bool) -> void:
 	_stage = _battle_controller.stage
 	_board.render(_stage)
 	_board_input.set_state(_stage)
-	_play_event_sounds(events)
-	_schedule_anim_done(events)
+	_play_event_sounds(events, move)
+	var duration := _animate_move(move, events, _board_input.last_move_was_drag)
+	_schedule_anim_done(duration, events)
 
 
-## Базовая анимация M6C: звук событий + короткая пауза темпа (слайды/частицы/
-## наклон — M7; 12.3). Пауза НЕ останавливает таймер (полировка — M7).
-func _schedule_anim_done(events: Array) -> void:
-	var delay := clampf(0.25 + 0.05 * float(events.size()), 0.25, 0.6)
+## Пауза темпа (12.3): длительность = максимум эффектов хода + зазор; мат —
+## не менее 0.6 с (12.3 строка 9). Скорость анимаций (настройка) масштабирует
+## паузу; Space (Engine.time_scale) ускоряет ТАЙМЕР — без изменения логики.
+func _schedule_anim_done(duration: float, events: Array) -> void:
+	var is_checkmate := _stage != null and _stage.status != C.STATUS_ONGOING \
+			and _stage.end_reason == C.END_REASON_CHECKMATE
+	var delay := maxf(duration + 0.06, 0.16)
+	if is_checkmate:
+		delay = maxf(delay, 0.62)
 	var speed := int(Settings.get_setting(Settings.KEY_ANIMATION_SPEED))
 	delay *= 100.0 / maxf(1.0, float(speed))
 	await get_tree().create_timer(delay).timeout
@@ -414,8 +440,9 @@ func _schedule_anim_done(events: Array) -> void:
 		_battle_controller.move_animation_done()
 
 
-## Звуки событий хода (12.5; полный звуковой слой — M7).
-func _play_event_sounds(events: Array) -> void:
+## Звуки событий хода (12.5). Спецход С взятием — звук capture (12.3 строка 8:
+## «не перекрывать capture»); drop играет аниматор при приземлении.
+func _play_event_sounds(events: Array, move: Move) -> void:
 	for event_variant in events:
 		var event: Dictionary = event_variant
 		match StringName(str(event.get("type", ""))):
@@ -427,15 +454,259 @@ func _play_event_sounds(events: Array) -> void:
 				AudioService.play_sfx("check")
 			GameEvents.PROMOTED:
 				AudioService.play_sfx("promote")
-			GameEvents.CASTLED, GameEvents.SPECIAL_MOVE, GameEvents.PHOENIX_ARMED, \
+			GameEvents.CASTLED, GameEvents.PHOENIX_ARMED, \
 			GameEvents.PHOENIX_RETURNED, GameEvents.LAST_STAND_TRIGGERED:
 				AudioService.play_sfx("special_move")
+			GameEvents.SPECIAL_MOVE:
+				var captured := move != null and bool(move.flags.get("capture", false))
+				AudioService.play_sfx("capture" if captured else "special_move")
 			GameEvents.SWAP_APPLIED:
 				AudioService.play_sfx("swap")
 			_:
 				pass
 	if _stage != null and _stage.status != C.STATUS_ONGOING and _stage.end_reason == C.END_REASON_CHECKMATE:
 		AudioService.play_sfx("checkmate")
+
+
+# ============================================================================
+# Анимация хода (M7; 12.3/12.4): слайды/приземления/частицы/тряска/виньетка
+# ============================================================================
+
+## Центр клетки в координатах сцены (поле 640 в (40, 40); клетка 80).
+func _board_center(square: int) -> Vector2:
+	return Vector2(40, 40) + BoardView.square_to_pos(square) + Vector2(40, 40)
+
+
+## Анимация хода: возвращает МАКСИМАЛЬНУЮ длительность эффектов (с) —
+## _schedule_anim_done ждёт её. Логика от длительностей НЕ зависит (12.6).
+func _animate_move(move: Move, events: Array, was_drag: bool) -> float:
+	var max_duration := 0.0
+	var is_checkmate := _stage != null and _stage.status != C.STATUS_ONGOING \
+			and _stage.end_reason == C.END_REASON_CHECKMATE
+	for event_variant in events:
+		var event: Dictionary = event_variant
+		match StringName(str(event.get("type", ""))):
+			GameEvents.PIECE_CAPTURED:
+				max_duration = maxf(max_duration, _animate_capture(event))
+			GameEvents.CHECK:
+				_animate_check(event)
+			GameEvents.PROMOTED:
+				var to := int(event.get("to", -1))
+				if to >= 0 and _juice != null:
+					_juice.flash_at(_board_center(to), UiTheme.GOLD, 80.0)
+					max_duration = maxf(max_duration, 0.18)
+			GameEvents.CASTLED:
+				max_duration = maxf(max_duration, _animate_castle_rook(event))
+			GameEvents.SPECIAL_MOVE:
+				max_duration = maxf(max_duration, _animate_special_trail(move, event))
+			GameEvents.SWAP_APPLIED:
+				max_duration = maxf(max_duration, _animate_swap(event))
+	if is_checkmate:
+		_animate_checkmate()
+		max_duration = maxf(max_duration, 0.6)
+	if _board != null and move != null:
+		max_duration = maxf(max_duration, _animate_moved_piece(move, was_drag))
+	return max_duration
+
+
+## Взятие (12.3 строка 5): призрак рассыпается (8-12 частиц), вспышка, тряска
+## 2 px (ферзь/ладья — 3-4 px); 0.2-0.26 с.
+func _animate_capture(event: Dictionary) -> float:
+	var square := int(event.get("square", -1))
+	if square < 0 or _board == null:
+		return 0.0
+	var captured_type := StringName(str(event.get("captured_type", "")))
+	var captured_color := int(event.get("captured_color", C.WHITE))
+	var center := _board_center(square)
+	# Призрак взятой фигуры: сжатие + растворение (фонд — отдельно от _pieces,
+	# переживает render до завершения твина).
+	var ghost := TextureRect.new()
+	ghost.texture = AssetCatalog.piece_texture(captured_type, captured_color == C.WHITE)
+	ghost.size = Vector2(80, 80)
+	ghost.position = BoardView.square_to_pos(square)
+	ghost.pivot_offset = ghost.size * 0.5
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_board.add_child(ghost)
+	var heavy := captured_type == C.TYPE_QUEEN or captured_type == C.TYPE_ROOK
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(ghost, "scale", Vector2.ONE * 0.8, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(ghost, "modulate:a", 0.0, 0.24)
+	tween.chain().tween_callback(ghost.queue_free)
+	if _juice != null:
+		var colors := [UiTheme.WHITE_PIECE, UiTheme.WHITE_PIECE_GOLD] if captured_color == C.WHITE \
+				else [UiTheme.BLACK_PIECE.lightened(0.25), UiTheme.BLACK_PIECE_ACCENT]
+		_juice.burst_colors(center, "debris", 10, colors)
+		_juice.flash_at(center, Color.WHITE, 96.0)
+		# Ферзь/ладья — 3-4 px, остальные — 2 px (12.3 строка 5).
+		_juice.shake(3.5 if heavy else 2.0, 0.22)
+	return 0.26
+
+
+## Шах (12.3 строка 7): виньетка-пульс 0.35 с + всплывающий текст; красная
+## рамка короля рисуется BoardView (render), звук — _play_event_sounds.
+func _animate_check(event: Dictionary) -> void:
+	if _juice == null:
+		return
+	_juice.vignette_pulse(0.35)
+	var square := int(event.get("square", -1))
+	if square >= 0:
+		_juice.float_text(tr("UI_STATUS_CHECK"), _board_center(square) + Vector2(0, -24), UiTheme.DANGER, 26)
+
+
+## Мат (12.3 строка 9): усиленная вспышка + тряска 4-6 px + затемнение доски;
+## 0.6 с (пауза темпа не короче).
+func _animate_checkmate() -> void:
+	if _juice == null:
+		return
+	_juice.flash(Color.WHITE, 0.6, 0.5)
+	_juice.shake(5.0, 0.5)
+	_juice.darken(0.45, 0.5)
+	_juice.float_text(tr("UI_CHECKMATE"), Vector2(360, 340), UiTheme.GOLD, 40)
+
+
+## Спецход (12.3 строка 8): след-искры цвета способности вдоль пути
+## (дуга — для прыжков/способность-ходов); 0.2 с.
+func _animate_special_trail(move: Move, event: Dictionary) -> float:
+	if move == null or _juice == null:
+		return 0.0
+	var start := _board_center(move.from)
+	var end := _board_center(move.to)
+	var color := _ability_trail_color(StringName(str(event.get("ability_id", ""))))
+	var jump := _is_jump_move(move)
+	for i in range(1, 6):
+		var t := float(i) / 6.0
+		var pos := start.lerp(end, t)
+		if jump:
+			pos += Vector2(0, -28.0) * sin(t * PI)
+		_juice.burst(pos, "spark", 2, color)
+	return 0.2
+
+
+## Обмен (12.3 строка 9): две дуги навстречу + лёгкая вспышка; 0.22 с.
+## После render: Moving-piece на клетке `to`, цель — на клетке `from`.
+func _animate_swap(event: Dictionary) -> float:
+	var from := int(event.get("from", -1))
+	var to := int(event.get("to", -1))
+	if from < 0 or to < 0 or _board == null:
+		return 0.0
+	var duration := 0.22
+	var mover := _board.piece_view_at(to)
+	var target := _board.piece_view_at(from)
+	if mover != null:
+		mover.position = BoardView.square_to_pos(from)
+		_tween_arc(mover, mover.base_position, duration, -20.0)
+	if target != null:
+		target.position = BoardView.square_to_pos(to)
+		_tween_arc(target, target.base_position, duration, 20.0)
+	if _juice != null:
+		_juice.flash_at(_board_center(from), UiTheme.PURPLE, 72.0, 0.15)
+		_juice.flash_at(_board_center(to), UiTheme.PURPLE, 72.0, 0.15)
+	return duration
+
+
+## Рокировка: ладья скользит из старого угла (король — _animate_moved_piece).
+func _animate_castle_rook(event: Dictionary) -> float:
+	var color := int(event.get("color", C.WHITE))
+	var side := str(event.get("side", "K"))
+	var home_rank := 0 if color == C.WHITE else 7
+	var rook_from := (home_rank << 3) | (7 if side == "K" else 0)
+	var rook_to := (home_rank << 3) | (5 if side == "K" else 3)
+	if _board == null:
+		return 0.0
+	var view := _board.piece_view_at(rook_to)
+	if view == null:
+		return 0.0
+	view.position = BoardView.square_to_pos(rook_from)
+	var tween := create_tween()
+	tween.tween_property(view, "position", view.base_position, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(func():
+		AudioService.play_sfx("drop")
+		if _juice != null:
+			_juice.burst(_board_center(rook_to), "dust", 3, UiTheme.WHITE_PIECE_SHADE))
+	return 0.18
+
+
+## Фигура, сделавшая ход (12.3 строки 2/4, 12.4): drag — приземление с
+## overshoot + пыль (0.12-0.18 с); click-click — скольжение/дуга from->to
+## (0.14-0.22 с), наклон по вектору в первые 60% полёта, затем к нулю.
+func _animate_moved_piece(move: Move, was_drag: bool) -> float:
+	var view := _board.piece_view_at(move.to)
+	if view == null:
+		return 0.0
+	var dist_cells := maxi(absi(C.file_of(move.to) - C.file_of(move.from)), absi(C.rank_of(move.to) - C.rank_of(move.from)))
+	if was_drag:
+		view.position = view.base_position + Vector2(0, -10.0)
+		var duration := 0.12 + clampf(float(dist_cells) * 0.008, 0.0, 0.06)
+		var tween := create_tween()
+		tween.tween_property(view, "position", view.base_position, duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_callback(func():
+			AudioService.play_sfx("drop")
+			if _juice != null:
+				_juice.burst(_board_center(move.to), "dust", 4, UiTheme.WHITE_PIECE_SHADE))
+		return duration
+	# Click-click: скольжение (прыжок — дуга).
+	var src := BoardView.square_to_pos(move.from)
+	var dst := view.base_position
+	var duration := clampf(0.14 + float(dist_cells) * 0.012, 0.14, 0.22)
+	view.position = src
+	var tween := create_tween()
+	if _is_jump_move(move):
+		var mid := (src + dst) * 0.5 + Vector2(0, -28.0)
+		tween.tween_property(view, "position", mid, duration * 0.5).set_trans(Tween.TRANS_SINE)
+		tween.tween_property(view, "position", dst, duration * 0.5).set_trans(Tween.TRANS_SINE)
+	else:
+		tween.tween_property(view, "position", dst, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# Наклон по вектору движения: до 60% полёта — наклон, затем к нулю (12.4).
+	var lean := clampf(float(C.file_of(move.to) - C.file_of(move.from)) * 0.05, -0.10, 0.10)
+	if _reduce_motion():
+		lean = 0.0
+	if lean != 0.0:
+		var rot := create_tween()
+		rot.tween_property(view, "rotation", lean, duration * 0.3)
+		rot.tween_property(view, "rotation", 0.0, duration * 0.4).set_delay(duration * 0.3)
+	tween.tween_callback(func():
+		AudioService.play_sfx("drop")
+		if _juice != null:
+			_juice.burst(_board_center(move.to), "dust", 3, UiTheme.WHITE_PIECE_SHADE))
+	return duration
+
+
+## Дуга: середина со смещением arc_offset, затем к цели (обмен/прыжок).
+func _tween_arc(view: Control, dest: Vector2, duration: float, arc_offset: float) -> void:
+	var start := view.position
+	var mid := (start + dest) * 0.5 + Vector2(0, arc_offset)
+	var tween := create_tween()
+	tween.tween_property(view, "position", mid, duration * 0.5).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(view, "position", dest, duration * 0.5).set_trans(Tween.TRANS_SINE)
+
+
+## Прыжковый ход (дуга): конь / спецход / рокировка.
+func _is_jump_move(move: Move) -> bool:
+	if move == null or _stage == null:
+		return false
+	if move.flags.has("castle_side"):
+		return true
+	if move.ability_id != &"":
+		return true
+	var piece: PieceState = _stage.pieces.get(move.piece_uid)
+	return piece != null and piece.type == C.TYPE_KNIGHT
+
+
+## Цвет следа спецхода — цвет типа способности (активная/пассивная/триггер).
+func _ability_trail_color(ability: StringName) -> Color:
+	var record: Dictionary = ContentDB.abilities.get(ability, {})
+	return AbilityCard.kind_color(str(record.get("kind", "")))
+
+
+func _reduce_motion() -> bool:
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var settings: Node = (loop as SceneTree).root.get_node_or_null("Settings")
+		if settings != null:
+			return bool(settings.get_setting(Settings.KEY_REDUCE_MOTION))
+	return false
 
 
 # ============================================================================
@@ -448,6 +719,20 @@ func _on_unlock_shown(notification: Dictionary) -> void:
 		_unlock_overlay.closed.connect(_on_unlock_closed)
 		_board_root.add_child(_unlock_overlay)
 	_unlock_overlay.setup(notification)
+	_spawn_unlock_sparks()
+
+
+## M7 (12.3 строка 13): искры вокруг карточек подвига (золотая рамка и вспышка
+## — в UnlockOverlay; звук — там же; БЕЗ тряски). Позиции карточек валидны
+## после кадра раскладки.
+func _spawn_unlock_sparks() -> void:
+	if _unlock_overlay == null or _juice == null:
+		return
+	await get_tree().process_frame
+	if not is_inside_tree() or _unlock_overlay == null:
+		return
+	for center in _unlock_overlay.card_centers():
+		_juice.burst(center, "spark", 6, UiTheme.GOLD)
 
 
 func _on_unlock_closed() -> void:
@@ -467,7 +752,21 @@ func _on_draft_ready(payload: Dictionary) -> void:
 		_draft_overlay.draft_picked.connect(_on_draft_picked)
 		_board_root.add_child(_draft_overlay)
 	_draft_overlay.setup(payload)
+	# M7 (12.3 строка 11): level_up + вспышка карточки героя в правой панели.
 	AudioService.play_sfx("level_up")
+	_flash_hero_card(StringName(str(payload.get("hero", ""))))
+
+
+## Вспышка карточки героя (12.3 строка 11: 0.25 с) — панель героев справа.
+func _flash_hero_card(hero: StringName) -> void:
+	if _heroes_box == null or hero == StringName():
+		return
+	for child in _heroes_box.get_children():
+		var card := child as HeroCard
+		if card != null and card.hero_id == hero:
+			card.modulate = Color(1.6, 1.5, 1.2)
+			var tween := create_tween()
+			tween.tween_property(card, "modulate", Color.WHITE, 0.25)
 
 
 func _on_draft_picked(ability_id: StringName) -> void:
@@ -496,7 +795,14 @@ func _on_phase_transition(next_stage_index: int) -> void:
 	_board.render(_stage)
 	_board_input.set_state(_stage)
 	_refresh_hud()
+	# Фаза босса (12.3 строка 15): белая вспышка + тряска 6 px + смена палитры
+	# (рамка -> босс-оттенок); 0.8 с, ввод заблокирован FSM (PHASE_TRANSITION).
 	AudioService.play_sfx("boss_phase")
+	if _juice != null:
+		_juice.flash(Color.WHITE, 0.8, 0.7)
+		_juice.shake(6.0, 0.6)
+	if _board_frame != null:
+		_board_frame.color = UiTheme.BOARD_FRAME.lerp(UiTheme.BOSS_ACCENT, 0.22)
 	_show_phase_overlay()
 
 
@@ -551,8 +857,10 @@ func _show_phase_overlay() -> void:
 func _on_battle_finished(payload: Dictionary) -> void:
 	_finish_outcome = str(payload.get("outcome", "won"))
 	if _finish_outcome == "lost":
+		# Поражение (12.3 строка 16): затемнение + заголовок + частицы, затем
+		# RunResult (0.8-1.2 с) — раньше переход был мгновенным.
 		AudioService.play_sfx("defeat")
-		App.goto_scene("run_result")
+		_show_defeat_overlay()
 		return
 	# won/boss_won — BattleResult; «Продолжить» -> карта или RunResult (босс).
 	if _result_overlay == null:
@@ -560,6 +868,44 @@ func _on_battle_finished(payload: Dictionary) -> void:
 		_result_overlay.continue_pressed.connect(_on_result_continue)
 		_board_root.add_child(_result_overlay)
 	_result_overlay.setup(payload, _run)
+	# M7 (12.3 строка 16): победа — конфетти ПОВЕРХ затемнения (слой «отдачи»
+	# поднимается по z_index; бой завершён — порядок больше не важен).
+	if _juice != null:
+		_juice.undarken(0.3)
+		_juice.z_index = 10
+		_juice.burst_colors(Vector2(360, 200), "confetti", 24,
+				[UiTheme.GOLD, UiTheme.PURPLE, UiTheme.WHITE_PIECE])
+
+
+## Поражение: затемнение + заголовок + частицы, автопереход к RunResult (~1 с).
+func _show_defeat_overlay() -> void:
+	var overlay := Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_board_root.add_child(overlay)
+	# Anchors после add_child (ВНУТРИ дерева) — грабли M6B.
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(bg)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(center)
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var box := VBoxContainer.new()
+	center.add_child(box)
+	var title := UiFactory.title_label(tr("UI_RUN_LOST_TITLE"))
+	box.add_child(title)
+	var bg_tween := create_tween()
+	bg_tween.tween_property(bg, "color:a", 0.6, 0.4)
+	if _juice != null:
+		_juice.z_index = 10
+		_juice.burst_colors(Vector2(360, 240), "confetti", 12,
+				[UiTheme.TEXT_DIM, UiTheme.PURPLE.darkened(0.3)])
+	await get_tree().create_timer(1.0).timeout
+	if is_inside_tree():
+		App.goto_scene("run_result")
 
 
 func _on_result_continue() -> void:
@@ -756,6 +1102,17 @@ func _close_overlay_scene() -> void:
 # ============================================================================
 
 func _unhandled_input(event: InputEvent) -> void:
+	# M7 (11.6/12.6): Space — ускорение анимаций x3 (Engine.time_scale; таймеры
+	# и твины ускоряются, ЛОГИКА хода не меняется — AI-бюджет в реальных мс).
+	# Конфликт «Space = подтверждение» не возможен: если фокус на кнопке, Space
+	# «съедается» ею (ui_accept) и сюда не доходит; UnlockOverlay закрывается
+	# Space сам (дети получают ввод ПЕРВЫМИ) и помечает событие обработанным.
+	if event is InputEventKey and (event as InputEventKey).keycode == KEY_SPACE:
+		if event.pressed and not event.echo:
+			Engine.time_scale = 3.0
+		elif not event.pressed:
+			Engine.time_scale = 1.0
+		return
 	if not OS.is_debug_build():
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
@@ -771,6 +1128,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_esc_pressed()
 		_:
 			pass
+
+
+func _exit_tree() -> void:
+	# Space мог остаться зажатим при смене сцены — вернуть нормальную скорость.
+	Engine.time_scale = 1.0
 
 
 func _on_esc_pressed() -> void:
@@ -854,6 +1216,9 @@ func _debug_state_text() -> String:
 		"ply": int(_stage.ply),
 		"status": str(_stage.status),
 		"fsm": fsm_name,
+		# M7: FPS для замера производительности в бою (12.6: 60 FPS при
+		# 1280x720) — F7 оверлей.
+		"fps": int(Engine.get_frames_per_second()),
 	})
 
 

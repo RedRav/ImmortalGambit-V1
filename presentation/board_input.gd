@@ -54,6 +54,10 @@ var _hover_square := -1
 var _focus_square := -1
 var _enabled := true
 var _interactive_color := C.WHITE
+## Клетка с подъёмом при наведении (12.3 строка 1) и последний ход — перетаскивание
+## (сцена: приземление-отскок vs скольжение 12.4).
+var _hover_lift_square := -1
+var last_move_was_drag := false
 
 var _promotion_overlay: Control = null
 var _promotion_bg: ColorRect = null
@@ -99,6 +103,7 @@ func set_state(state: GameState) -> void:
 	_selected_moves.clear()
 	_focus_square = -1
 	_hover_square = -1
+	_clear_hover_lift()
 	if _board != null:
 		_board.set_selected_square(-1)
 		_board.set_hover_square(-1)
@@ -114,6 +119,7 @@ func set_input_enabled(enabled: bool) -> void:
 		if _dragging:
 			_abort_drag()
 		_cursor_forbidden = false
+		_clear_hover_lift()
 		if _board != null:
 			_board.set_hover_square(-1)
 	else:
@@ -222,15 +228,34 @@ func _input(event: InputEvent) -> void:
 			_update_hover(local)
 
 
-## Наведение (без захвата): рамка клетки + hover_piece (M6C: панель справки).
+## Наведение (без захвата): рамка клетки + hover_piece (M6C: панель справки) +
+## подъём 2 px своей фигуры с легальными ходами (12.3 строка 1: 0.08 c).
 func _update_hover(local: Vector2) -> void:
 	var square := BoardView.pos_to_square(local)
 	if square == _hover_square:
 		return
+	_clear_hover_lift()
 	_hover_square = square
 	_board.set_hover_square(square)
 	var piece := _state.piece_at(square)
 	hover_piece.emit(piece.uid if piece != null else -1)
+	if piece != null and piece.color == _interactive_color and square != _selected_from \
+			and not _moves_from(square).is_empty():
+		_hover_lift_square = square
+		var view := _board.piece_view_at(square)
+		if view != null:
+			view.set_hover_lift(true)
+
+
+## Снять подъём наведения (смена клетки/сброс состояния/блокировка ввода).
+func _clear_hover_lift() -> void:
+	if _hover_lift_square < 0:
+		return
+	if _board != null:
+		var view := _board.piece_view_at(_hover_lift_square)
+		if view != null:
+			view.set_hover_lift(false)
+	_hover_lift_square = -1
 
 
 func _start_drag() -> void:
@@ -257,12 +282,15 @@ func _release_drag() -> void:
 	var square := BoardView.pos_to_square(local)
 	var moves := moves_to_square(_selected_moves, square)
 	if not moves.is_empty():
+		# Ход из перетаскивания — сцена играет приземление-отскок (12.3 строка 4).
+		last_move_was_drag = true
 		if needs_promotion_choice(moves):
 			# Превращение: выбор из 4 фигур; состояние не меняется до выбора.
 			_open_promotion(moves)
 		else:
 			_emit_move(moves[0])
 	else:
+		last_move_was_drag = false
 		# Нелегально: пружинный возврат 0,12 с + invalid + вспышка клетки.
 		var view := _board.piece_view_at(_drag_from)
 		if view != null:
@@ -365,6 +393,8 @@ func _try_move(square: int) -> void:
 	var moves := moves_to_square(_selected_moves, square)
 	if moves.is_empty():
 		return
+	# Click-click — скольжение фигуры from->to (12.4: полёт 0.14-0.22 c).
+	last_move_was_drag = false
 	if needs_promotion_choice(moves):
 		_open_promotion(moves)
 	else:

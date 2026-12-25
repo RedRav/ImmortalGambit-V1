@@ -154,6 +154,10 @@ class Driver extends Node:
 		_check(str(battle._run.nodes[node_id]["state"]) == RunState.NODE_CURRENT, "«В бой» отмечает узел")
 		_check(battle._board != null and battle._board_root != null, "доска показана")
 		_check(battle._stage != null, "стадия загружена")
+		# M7: звук боя — тема музыки + пул голосов <= 16 (12.5/12.6).
+		_check(AudioService.current_music() == "battle" or AudioService.current_music() == "boss",
+			"звук: тема боя играет (%s)" % AudioService.current_music())
+		_check(AudioService.voice_count() <= 16, "звук: пул голосов <= 16")
 		# Мышь через GUI-пайплайн (не прямой вызов): клик-клик e2 -> e4.
 		var board_origin: Vector2 = battle._board.get_global_position()
 		await _click_at(board_origin + BoardView.square_to_pos(12) + Vector2(40, 40))
@@ -167,6 +171,9 @@ class Driver extends Node:
 		_check(battle._battle_controller.state == BattleController.State.WAITING_INPUT, "AI: конвейер вернулся в WAITING_INPUT")
 		_check(battle._turn_label.text.contains("Ваш ход") or battle._turn_label.text.contains("ход"), "индикатор: «Ваш ход» после ответа AI")
 		_check(battle._moves_label.text.contains("1/50"), "счётчик ходов: 1/50")
+		# M7: серия звуков за ход не растит пул (<= 16 активных, 12.5/12.6).
+		_check(AudioService.active_voice_count() <= 16, "звук: активных голосов <= 16 после хода")
+		_check(battle._juice != null and battle._juice.particle_count() <= 64, "отдача: частиц <= 64 после хода")
 		# M6C: drag белых коня g1 -> f3 (основной способ ввода; чёрные — AI).
 		await _drag_between(board_origin + BoardView.square_to_pos(6) + Vector2(40, 40), board_origin + BoardView.square_to_pos(21) + Vector2(40, 40))
 		await _wait_battle_state(battle, BattleController.State.WAITING_INPUT)

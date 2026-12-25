@@ -237,6 +237,7 @@ UI_TURN_YOURS,Ваш ход
 UI_TURN_AI,Противник думает…
 UI_MOVE_COUNTER,Ходы: {done}/{max}
 UI_STATUS_CHECK,Шах!
+UI_CHECKMATE,Мат!
 UI_STATUS_REPETITION,Повторение ×{n}
 UI_HINT_SELECT,Перетащите фигуру или кликните по ней
 UI_HINT_SELECTED,Кликните по подсвеченной клетке; Esc — отмена
@@ -258,7 +259,7 @@ UI_PREVIEW_LAST_MOVE,Ход: {move} · способность: {ability} · пр
 UI_PREVIEW_SELECTED,Выбрано: {square}
 UI_PREVIEW_INFO,Фигура: {piece} · клетка: {square}
 UI_DEBUG_OVERLAY_TITLE,Отладка (F7 — закрыть)
-UI_DEBUG_STATE,узел: {node} · встреча: {encounter} · стадия: {stage} · AI seed: {seed} · ply: {ply} · статус: {status} · FSM: {fsm}
+UI_DEBUG_STATE,узел: {node} · встреча: {encounter} · стадия: {stage} · AI seed: {seed} · ply: {ply} · статус: {status} · FSM: {fsm} · FPS: {fps}
 UI_DRAFT_TITLE,{hero} достигает уровня {level}!
 UI_DRAFT_SUBTITLE,Выберите новую способность
 UI_DRAFT_COUNTER,Черновик {current} из {total}

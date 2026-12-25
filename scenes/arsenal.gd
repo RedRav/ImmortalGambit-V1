@@ -340,8 +340,27 @@ func _on_profile_loaded(_profile: Profile) -> void:
 	_refresh_all()
 
 
-func _on_unlocks_granted(_achievements: Array, _abilities: Array) -> void:
+func _on_unlocks_granted(_achievements: Array, abilities: Array) -> void:
 	_refresh_all()
+	_highlight_unlocked(abilities)
+
+
+## M7 (12.3 строка 14): открытие способности в Арсенале — подсветка карточки
+## (0.2 с) + ui_click; силуэт уже снят _refresh_all (карточки пересобраны
+## открытыми). Без блокировки ввода.
+func _highlight_unlocked(abilities: Array) -> void:
+	if abilities.is_empty() or _cards_box == null:
+		return
+	UiFactory.play_ui_sound("ui_click")
+	for ability_variant in abilities:
+		var ability := StringName(str(ability_variant))
+		for child in _cards_box.get_children():
+			var card := child as AbilityCard
+			if card != null and card.ability_id == ability:
+				card.modulate = Color.WHITE
+				var tween := create_tween()
+				tween.tween_property(card, "modulate", UiTheme.GOLD, 0.1)
+				tween.tween_property(card, "modulate", Color.WHITE, 0.1)
 
 
 # --- Клавиатурная навигация (11.2/11.8): Tab (системный фокус), стрелки,
