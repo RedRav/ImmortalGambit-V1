@@ -92,8 +92,14 @@ func _build_ui() -> void:
 	back_button.pressed.connect(App.back_or_menu)
 	_tab_row.add_child(back_button)
 	# Вкладка «Способности»: переключатель героя + карточки + счётчик.
+	# SIZE_EXPAND_FILL обязателен: без флага VBox-потомок получает МИНИМАЛЬНУЮ
+	# высоту (~103 px), остаток окна (~476 px при 720p) пустел, и область
+	# карточек (ScrollContainer с EXPAND внутри) сжималась до ~0 px — вкладка
+	# выглядела пустой (ручная проверка M6C; у _achievements_view ниже флаг
+	# был — отсюда асимметрия вкладок).
 	_abilities_view = VBoxContainer.new()
 	_abilities_view.add_theme_constant_override("separation", 10)
+	_abilities_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(_abilities_view)
 	_hero_switcher = HBoxContainer.new()
 	_hero_switcher.add_theme_constant_override("separation", 8)

@@ -37,7 +37,9 @@ func _ready() -> void:
 		var node: Dictionary = run.nodes.get(node_id, {})
 		var encounter := _find_encounter(str(node.get("encounter_id", "")))
 		path_names.append(tr(str(encounter.get("name_key", str(node.get("encounter_id", "?"))))))
-	box.add_child(_items_label(path_names if not path_names.is_empty() else [tr("UI_RESULT_NONE")]))
+	# Пустой путь: фолбэк «—» внутри _items_label (ternary с [tr(...)] давал
+	# untyped Array -> runtime-ошибка типа в Array[String]-параметр).
+	box.add_child(_items_label(path_names))
 	# Финальные герои: уровень + способности (5.4).
 	box.add_child(_section_header(tr("UI_RUN_HEROES")))
 	var abilities: Dictionary = ContentDB.abilities

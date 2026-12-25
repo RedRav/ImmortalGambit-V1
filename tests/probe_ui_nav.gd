@@ -102,6 +102,14 @@ class Driver extends Node:
 		_check(arsenal._cards_box.get_child_count() == 5, "5 карточек героя (ability_pool)")
 		_check(not arsenal._ach_label.text.is_empty(), "верхняя панель заполнена")
 		_check(arsenal._counter_label.text.contains("из"), "счётчик «Открыто Y из 30»")
+		# M6C-фикс: РАСКЛАДКА вкладки «Способности» — без SIZE_EXPAND_FILL
+		# VBox схлопывался к минимуму (~103 px при 720p), область карточек
+		# (~0 px) — вкладка выглядела пустой (ручная проверка M6C).
+		var cards_scroll := arsenal._cards_box.get_parent() as Control
+		_check(arsenal._abilities_view.size.y > 300,
+			"вкладка «Способности» заполняет высоту (size=%s)" % str(arsenal._abilities_view.size))
+		_check(cards_scroll != null and cards_scroll.size.y > 200,
+			"область карточек видима (size=%s)" % str(cards_scroll.size if cards_scroll != null else Vector2.ZERO))
 		# Закрытая карта -> вкладка «Подвиги» с подсветкой.
 		var locked_found := false
 		for card in arsenal._cards_box.get_children():
