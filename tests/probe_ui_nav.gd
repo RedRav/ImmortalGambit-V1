@@ -251,6 +251,27 @@ class Driver extends Node:
 		_check(same, "F8: тот же seed -> тот же набор узлов")
 		var start_state := str(map._run.nodes[str(ids_before[0])]["state"])
 		_check(start_state == RunState.NODE_UNVISITED or start_state == RunState.NODE_AVAILABLE, "F8: состояния узлов сброшены")
+		# M6C-фикс ручной проверки: RunResult — раскладка. ScrollContainer —
+		# ПРЯМОЙ ребёнок корня (внутри CenterContainer якоря игнорируются —
+		# scroll получал 319×0 и весь контент был невидим: «пустое окно»).
+		var finished_run: RunState = SaveService.load_run()
+		_check(finished_run != null, "RunResult: забег загружен")
+		if finished_run != null:
+			finished_run.mark_finished(RunState.RESULT_LOST)
+			SaveService.save_run(finished_run)
+			App.goto_scene("run_result")
+			await _settle()
+			_check(_current_is("res://scenes/run_result.tscn"), "RunResult открыт (завершённый забег)")
+			var rr := get_tree().current_scene
+			var rr_scroll: ScrollContainer = null
+			for child: Node in rr.get_children():
+				if child is ScrollContainer:
+					rr_scroll = child as ScrollContainer
+			_check(rr_scroll != null and rr_scroll.size.y > 300,
+				"RunResult: область прокрутки видимой (size=%s)" % str(rr_scroll.size if rr_scroll != null else Vector2.ZERO))
+			var rr_buttons: Array[Button] = []
+			_collect_buttons(rr, rr_buttons)
+			_check(rr_buttons.size() >= 2, "RunResult: кнопки видимы (найдено: %d)" % rr_buttons.size())
 
 	# Ожидание состояния FSM по РЕАЛЬНОМУ времени (headless-кадры быстрее
 	# реальных; AI-поиск ограничен таймером мс, анимации — таймерами сцены).
@@ -259,6 +280,13 @@ class Driver extends Node:
 			if battle._battle_controller != null and int(battle._battle_controller.state) == wanted:
 				return
 			await get_tree().create_timer(0.05).timeout
+
+	# Рекурсивный сбор кнопок (проверки содержимого экранов).
+	func _collect_buttons(node: Node, into: Array[Button]) -> void:
+		if node is Button:
+			into.append(node as Button)
+		for child: Node in node.get_children():
+			_collect_buttons(child, into)
 
 	func _finish() -> void:
 		for failure in _failures:

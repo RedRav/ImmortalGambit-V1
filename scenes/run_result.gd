@@ -13,17 +13,26 @@ extends Control
 func _ready() -> void:
 	add_child(UiFactory.background())
 	var run := SaveService.load_run()
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	# ScrollContainer — ПРЯМОЙ ребёнок корня (там anchors работают). Внутри
+	# CenterContainer якоря ИГНОРИРУЮТСЯ (контейнер меряет ребёнка в минимум и
+	# центрирует): scroll получал 319×0 — весь контент невидим («пустое окно»,
+	# ручная проверка M6C; заглушка M6A работала — ScrollContainer там не было).
+	# Паттерн help.gd: scroll FULL_RECT -> MarginContainer EXPAND -> box.
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	center.add_child(scroll)
+	add_child(scroll)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 40)
+	margin.add_theme_constant_override("margin_right", 40)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	scroll.add_child(margin)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(box)
+	margin.add_child(box)
 	if run == null:
 		_build_null(box)
 		return
