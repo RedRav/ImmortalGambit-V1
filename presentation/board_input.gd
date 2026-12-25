@@ -537,7 +537,10 @@ func _build_promotion_overlay() -> void:
 
 
 func _open_promotion(moves: Array) -> void:
-	_promotion_moves = moves.duplicate()
+	# assign() — а НЕ duplicate(): duplicate() untyped-массива возвращает
+	# Array (не Array[Move]) — присваивание в типизированное поле падало
+	# с runtime-ошибкой «Array -> Array[Move]» (баг M6B, пойман в окне).
+	_promotion_moves.assign(moves)
 	var options := promotion_options(moves)
 	for button: Button in _promotion_buttons:
 		var type := StringName(button.get_meta("promotion"))
@@ -547,13 +550,16 @@ func _open_promotion(moves: Array) -> void:
 			button.icon = AssetCatalog.piece_texture(type, white)
 			button.text = tr("HERO_" + str(type).to_upper() + "_NAME")
 	_promotion_overlay.visible = true
-	_promotion_overlay.grab_focus()
-	var first: Button = _promotion_buttons[0]
-	for button: Button in _promotion_buttons:
-		if button.visible:
-			first = button
-			break
-	first.grab_focus()
+	# grab_focus() вне дерева ERR_FAIL-ится (тесты: контроллер не в дереве) —
+	# фокус нужен только клавиатурному вводу, поэтому под_guard.
+	if is_inside_tree():
+		_promotion_overlay.grab_focus()
+		var first: Button = _promotion_buttons[0]
+		for button: Button in _promotion_buttons:
+			if button.visible:
+				first = button
+				break
+		first.grab_focus()
 
 
 func _on_promotion_pressed(type: StringName) -> void:

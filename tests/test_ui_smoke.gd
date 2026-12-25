@@ -289,6 +289,28 @@ func test_piece_art_image_and_catalog() -> void:
 			assert_eq(texture.get_size(), Vector2(40, 40), "piece_texture 40×40: %s" % type)
 
 
+func test_board_input_promotion_overlay_open() -> void:
+	# Регрессия M6B: _open_promotion клал moves.duplicate() (Array) в
+	# типизированное поле Array[Move] — runtime-ошибка «Array -> Array[Move]»
+	# на первом же превращении (клик-клик И drag). Теперь assign() сохраняет тип.
+	Settings.ensure_localization()
+	var moves: Array = []
+	for promotion in [&"queen", &"rook", &"bishop", &"knight"]:
+		var move := Move.new()
+		move.from = 38
+		move.to = 46
+		move.promotion = promotion
+		moves.append(move)
+	var controller := BoardInputController.new()
+	_created.append(controller)
+	controller._open_promotion(moves)
+	assert_eq(controller._promotion_moves.size(), 4, "4 хода превращения в оверлее")
+	assert_true(controller._promotion_overlay.visible, "оверлей показан")
+	controller._on_promotion_pressed(&"knight")
+	assert_eq(controller._promotion_moves.size(), 0, "выбор закрывает оверлей и чистит список")
+	assert_false(controller._promotion_overlay.visible, "оверлей скрыт после выбора")
+
+
 # ============================================================================
 # Вспомогательные
 # ============================================================================
