@@ -10,7 +10,7 @@
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
   30 способностей / 11 подвигов / 11 встреч / 285 ключей локализации;
-  headless-сценарий `tests/probe_ui_nav.tscn` — 61/61 OK, 0 failures;
+  headless-сценарий `tests/probe_ui_nav.tscn` — 65/65 OK, 0 failures;
   boot-смоук `--quit-after 5` — без ошибок; `tools/board_preview.tscn`
   headless — без ошибок; CLI-симулятор `--seeds=1..3 --policy=random` —
   exit 0, 0 ошибок (RunState round-trip с unlock_log);
@@ -29,7 +29,7 @@
 | M5 | `prompts/M5_run_layer.md` | принят | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
 | M6A | `prompts/M6A_ui_shell.md` | принят | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
 | M6B | `prompts/M6B_ui_map_battle.md` | принят | `0635fa6`+`9ce7e55`+`7afdbc7`+`4852028`+`c857da4` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +7 (233), probe +20 (40) |
-| M6C | `prompts/M6C_ui_overlays_results.md` | ожидает приёмки | `ff58ee7` | Оверлеи и итоги: BattleController FSM 13.7 (единый конвейер, AI через AIService, ортогональная пауза), DraftOverlay/UnlockOverlay/PauseMenu/BattleResult (кодом), RunResult (удаление run.json), resume без брифинга, RunState unlock_log («Новое!» run-scoped), F5/F6 полный конвейер, +25 ключей UI_* (285), тесты 239, probe 61 |
+| M6C | `prompts/M6C_ui_overlays_results.md` | ожидает приёмки | `ff58ee7` | Оверлеи и итоги: BattleController FSM 13.7 (единый конвейер, AI через AIService, ортогональная пауза), DraftOverlay/UnlockOverlay/PauseMenu/BattleResult (кодом), RunResult (удаление run.json), resume без брифинга, RunState unlock_log («Новое!» run-scoped), F5/F6 полный конвейер, +25 ключей UI_* (285), тесты 239, probe 65 |
 | M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
 | M8 | `prompts/M8_stabilization.md` | не начат | — | — |
 
@@ -986,7 +986,7 @@
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
 
-### 2026-12-25 — M6C «Оверлеи и итоги» (ожидает приёмки, коммит `ff58ee7` + фикс ручной проверки `82bcf2a`)
+### 2026-12-25 — M6C «Оверлеи и итоги» (ожидает приёмки, коммит `ff58ee7` + фиксы ручной проверки `82bcf2a`/`7c94649`)
 
 - **Что сделано:** полный цикл боя по `prompts/M6C_ui_overlays_results.md`
   (подробности контрактов — в разделе «Контракты» выше, подраздел M6C):
@@ -1008,8 +1008,9 @@
   - `godot --headless --path . --script res://tests/run_tests.gd` →
     `239 passed, 0 failed`, exit 0;
   - `tools/validate_content.gd` → exit 0, 0 warnings, 285 ключей;
-  - `tests/probe_ui_nav.tscn --quit-after 600` → 61/61 OK, 0 failures
-    (+2 — раскладка вкладки «Способности» арсенала, фикс `82bcf2a`;
+  - `tests/probe_ui_nav.tscn --quit-after 600` → 65/65 OK, 0 failures
+    (+6 к M6B-итогам: +2 раскладка вкладки «Способности» арсенала, фикс
+    `82bcf2a`; +4 раскладка/кнопки RunResult, фикс `7c94649`;
     секция боя: белые клик-клик + drag через GUI-пайплайн + РЕАЛЬНЫЙ ответ
     AI с ожиданием по таймеру → пауза открыт/снят → F5 очередь из 6
     черновиков → F6 цикл unlock/draft → BattleResult → «Продолжить» → map
@@ -1110,6 +1111,26 @@
      не проявлялось; поймано репро-пробой с синтетическим забегом без
      посещённых узлов). Фолбэк «—» уже есть внутри `_items_label` —
      ternary удалён.
+  3. **«Пустое окно» итогов забега (финальная стадия/поражение → RunResult):**
+     переписанный в M6C RunResult ставил ScrollContainer с якорями
+     `FULL_RECT` ВНУТРИ `CenterContainer` — CenterContainer ИГНОРИРУЕТ якоря
+     детей (меряет ребёнка в МИНИМУМ и центрирует) → scroll получал размер
+     **319×0** (замер headless) и весь контент (заголовок, путь, герои, seed,
+     разблокировки, кнопки) был невидим — «просто пустое окно» (фон +
+     контент нулевой высоты). Заглушка M6A работала (ScrollContainer там не было —
+     баг внесён переписыванием M6C; до ручной проверки экран не открывался
+     ни разу: probe покрывал только BattleResult-оверлей в бою). Исправлено
+     паттерном help.gd: ScrollContainer — ПРЯМОЙ ребёнок корня (там якоря
+     работают) → MarginContainer (EXPAND horizontal) → box. Замер после:
+     scroll 1280×720, box 1200×490, 3 кнопки. Probe: +4 проверки RunResult
+     (65/65). Временные репро-пробы (арсенал/босс-конвейер) после
+     использования удалены. Босс-конвейер целиком проверен репро-пробой:
+     фаза 1 → PHASE_TRANSITION → оверлей интро → «Продолжить» → фаза 2 →
+     unlock/draft → BattleResult (boss_won) → «Продолжить» → RunResult —
+     зелёный. eval=-99929 в консоли игрока — НЕ баг: терминальный счёт
+     поиска (повторение/мат в ветке: `ply - MATE_BASE`, ply=71) на фоне
+     «шумования» чёрных — повторения в поиске, то же поведение, что в
+     симуляторе M5.
 - **Что дальше:** M7 — «Отдача», звук и визуальные ассеты
   (`prompts/M7_juice_sound.md`): слайд-твины фигур, частицы, тряска экрана,
   полный звуковой слой, vignette-pulse шаха, 9-slice-тема, иконки способностей,
