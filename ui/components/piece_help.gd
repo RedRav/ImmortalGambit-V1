@@ -42,6 +42,10 @@ func _init() -> void:
 	_header_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(_header_icon)
 	_header_label = UiFactory.label("")
+	# autowrap OFF: лейбл в HBox БЕЗ EXPAND_FILL сжимается до минимальной
+	# ширины — WORD_SMART рвёт текст по одной букве в строку (столбик; грабли
+	# задокументированы в battle.gd/map.gd — M7 фикс 2: вертикальный текст).
+	_header_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_header_label.add_theme_font_override("font", UiTheme.title_font())
 	_header_label.add_theme_font_size_override("font_size", 17)
 	_header_label.add_theme_color_override("font_color", UiTheme.GOLD)
@@ -132,10 +136,14 @@ func _fill(piece: PieceState, state: GameState, abilities_db: Dictionary) -> voi
 		row_box.add_child(icon)
 		var name_label := UiFactory.label(tr(str(record.get("name_key", ""))))
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# autowrap OFF — строка способностей в одну строку (столбик-грабли,
+		# см. _header_label); панель сама расширяется по содержимому.
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row_box.add_child(name_label)
 		if not remaining_text.is_empty():
 			var uses_label := UiFactory.label(remaining_text)
+			uses_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 			uses_label.add_theme_color_override("font_color", UiTheme.PURPLE)
 			uses_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row_box.add_child(uses_label)

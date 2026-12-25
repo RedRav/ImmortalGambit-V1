@@ -27,6 +27,7 @@ func _abilities_db() -> Dictionary:
 		"bishop_glide": {"id": "bishop_glide", "name_key": "ABL_BISHOP_GLIDE_NAME", "kind": "active"},
 		"bishop_duelist": {"id": "bishop_duelist", "name_key": "ABL_BISHOP_DUELIST_NAME", "kind": "passive"},
 		"king_last_stand": {"id": "king_last_stand", "name_key": "ABL_KING_LAST_STAND_NAME", "kind": "trigger"},
+		"pawn_reform": {"id": "pawn_reform", "name_key": "ABL_PAWN_REFORM_NAME", "kind": "active"},
 	}
 
 
@@ -111,3 +112,37 @@ func test_piece_help_show_and_hide() -> void:
 	assert_true(help.visible, "show_for — панель видима")
 	help.hide_help()
 	assert_false(help.visible, "hide_help — панель скрыта")
+
+
+## Регрессия «вертикального текста» (M7 фикс 3 ручной проверки): лейбл в HBox
+## БЕЗ EXPAND_FILL + AUTOWRAP_WORD_SMART (дефолт UiFactory.label) сжимается
+## до минимальной ширины и рвётся по одной букве в строку (столбик — грабли
+## задокументированы в battle.gd/map.gd). Все лейблы В HBox-строках (заголовок,
+## имя способности, остаток) обязаны иметь AUTOWRAP_OFF; лейбл «Способностей
+## нет» живёт в VBox — перенос слов там законен.
+func test_row_labels_autowrap_off() -> void:
+	var help := PieceHelp.new()
+	_created.append(help)
+	var state := GameState.from_standard()
+	state.set_hero_abilities(&"pawn", [&"pawn_reform"])
+	var pawn := _find_piece(state, &"pawn", C.WHITE)
+	assert_not_null(pawn, "белая пешка найдена на доске")
+	if pawn == null:
+		return
+	help.show_for(pawn, state, _abilities_db(), Vector2(100.0, 100.0))
+	var hbox_labels := 0
+	for label in _all_labels(help):
+		if label.get_parent() is HBoxContainer:
+			hbox_labels += 1
+			assert_eq(label.autowrap_mode, TextServer.AUTOWRAP_OFF,
+				"лейбл в HBox — autowrap OFF: '%s'" % label.text)
+	assert_true(hbox_labels >= 3, "панель содержит заголовок + строки (лейблов в HBox >= 3)")
+
+
+func _all_labels(node: Node) -> Array:
+	var result: Array = []
+	for child in node.get_children():
+		if child is Label:
+			result.append(child)
+		result.append_array(_all_labels(child))
+	return result
