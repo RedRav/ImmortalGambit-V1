@@ -11,6 +11,11 @@
 #   умолчанию (сигнал profile_corrupted).
 # - Тесты: set_profile_path_for_tests() + set_content_for_tests() +
 #   bootstrap() — реальный user://profile.json не затрагивается.
+# - Бейдж «Новое» (11.8): профиль хранит new_abilities (открытые, но ещё не
+#   просмотренные в Арсенале); evaluate_event дополняет список,
+#   mark_ability_seen() снимает бейдж + пишет файл + сигнал ability_seen.
+#   Список переживает перезапуск — бейдж активен, пока способность не
+#   просмотрена (клик/наведение на карточку в Арсенале).
 extends Node
 
 const PROFILE_PATH := "user://profile.json"
@@ -19,6 +24,8 @@ const PROFILE_PATH := "user://profile.json"
 signal profile_loaded(profile: Profile)
 ## Выданы новые подвиги/способности (испускается только когда есть новые).
 signal unlocks_granted(new_achievements: Array, new_abilities: Array)
+## Способность отмечена просмотренной в Арсенале (бейдж «Новое» снят, 11.8).
+signal ability_seen(ability: StringName)
 ## Профиль повреждён/нечитаем (создан профиль по умолчанию).
 signal profile_corrupted(message: String)
 ## Не удалось сохранить профиль (игра продолжает работу).
@@ -83,6 +90,27 @@ func is_achievement_completed(id: StringName) -> bool:
 	return _profile.is_achievement_completed(id)
 
 
+## Бейдж «Новое» (11.8): способность открыта, но ещё не просмотрена в
+## Арсенале. Список живёт в профиле (переживает перезапуск — бейдж активен,
+## пока способность не просмотрена).
+func is_ability_new(id: StringName) -> bool:
+	return _profile.new_abilities.has(id)
+
+
+func get_new_abilities() -> Array[StringName]:
+	return _profile.new_abilities.duplicate()
+
+
+## Отметить способность просмотренной (клик/наведение на карточку в
+## Арсенале): снять бейдж, записать файл, сигнал ability_seen. Повторный
+## вызов — no-op (бейджа и так нет).
+func mark_ability_seen(id: StringName) -> void:
+	if not _profile.mark_ability_seen(id):
+		return
+	_save_profile()
+	ability_seen.emit(id)
+
+
 ## Проверка подвигов по событию (13.8): движок -> новые подвиги в профиль ->
 ## новые способности (награды минус уже открытые) -> СРАЗУ атомарная запись ->
 ## уведомление в FIFO-очередь -> сигнал unlocks_granted -> возврат результата.
@@ -98,6 +126,9 @@ func evaluate_event(event_type: StringName, context: Dictionary) -> Dictionary:
 		for id in _profile.get_unlocked_abilities(_content):
 			if not before.has(id):
 				new_abilities.append(id)
+		# Бейдж «Новое» (11.8): выданные способности — не просмотренные.
+		for id in new_abilities:
+			_profile.mark_ability_new(id)
 		var saved := _save_profile()
 		_notifications.append({
 			"achievements": new_achievements,

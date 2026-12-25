@@ -5,6 +5,10 @@
 # наград выполненных подвигов (13.8) — исключён рассинхрон «подвиг выполнен,
 # а способность не открыта». Фильтрация неизвестных ID подвигов — на стороне
 # ProfileService (профиль не знает каталог).
+# new_abilities — отдельный список: способности, открытые, но ещё не
+# просмотренные в Арсенале (бейдж «Новое», 11.8). Заполняет ProfileService
+# (evaluate_event) — модель о наградах не знает. Поле аддитивное: версия 1
+# сохраняется, старый файл без ключа -> пустой список (миграция не нужна).
 class_name Profile
 extends RefCounted
 
@@ -15,6 +19,8 @@ const STAT_KEYS := ["runs_started", "runs_finished", "runs_won", "bosses_defeate
 var version: int = CURRENT_VERSION
 var completed_achievements: Array[StringName] = []
 var stats: Dictionary = {}
+## Способности, открытые, но ещё не просмотренные в Арсенале (бейдж «Новое»).
+var new_abilities: Array[StringName] = []
 
 
 func _init() -> void:
@@ -37,14 +43,35 @@ func complete_achievement(id: StringName) -> void:
 		completed_achievements.append(id)
 
 
+## Отметить способность «новой» (бейдж «Новое», 11.8). Дубли и пустой ID
+## игнорируются. Вызывается ProfileService при выдаче наград.
+func mark_ability_new(id: StringName) -> void:
+	if id != StringName("") and not new_abilities.has(id):
+		new_abilities.append(id)
+
+
+## Отметить способность просмотренной (бейдж снят). Возвращает true, если
+## список изменился (false — ID в списке не было).
+func mark_ability_seen(id: StringName) -> bool:
+	var index := new_abilities.find(id)
+	if index == -1:
+		return false
+	new_abilities.remove_at(index)
+	return true
+
+
 func to_dict() -> Dictionary:
 	var completed: Array = []
 	for id in completed_achievements:
 		completed.append(String(id))
+	var new_ids: Array = []
+	for id in new_abilities:
+		new_ids.append(String(id))
 	return {
 		"version": version,
 		"completed_achievements": completed,
 		"stats": stats.duplicate(true),
+		"new_abilities": new_ids,
 	}
 
 
@@ -52,7 +79,7 @@ func to_dict() -> Dictionary:
 ## предупреждением; неизвестные ключи статистики игнорируются; отсутствующие
 ## известные подвиги не добавляются. Версия принимается как есть (решение о
 ## миграции — ProfileService). Неизвестные ID подвигов фильтрует ProfileService
-## по каталогу контента.
+## по каталогу контента. Отсутствующий ключ new_abilities -> пустой список.
 func from_dict(data: Dictionary) -> void:
 	version = int(data.get("version", CURRENT_VERSION))
 	completed_achievements.clear()
@@ -64,6 +91,15 @@ func from_dict(data: Dictionary) -> void:
 				push_warning("Profile: пропущен дубль/пустой ID подвига в данных: %s" % str(item))
 				continue
 			completed_achievements.append(id)
+	new_abilities.clear()
+	var raw_new: Variant = data.get("new_abilities", [])
+	if raw_new is Array:
+		for item in raw_new:
+			var ability_id := StringName(str(item))
+			if ability_id == StringName("") or new_abilities.has(ability_id):
+				push_warning("Profile: пропущен дубль/пустой ID способности в данных: %s" % str(item))
+				continue
+			new_abilities.append(ability_id)
 	stats.clear()
 	for key in STAT_KEYS:
 		stats[key] = 0

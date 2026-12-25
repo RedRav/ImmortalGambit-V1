@@ -4,7 +4,10 @@
 # героя (6); карточки в порядке ability_pool; счётчик и подсказка о
 # черновиках; 11 подвигов в фиксированном порядке 6.8 (награда видна всегда,
 # выполненные не исчезают). Данные — ТОЛЬКО ProfileService/ContentDB (UI не
-# хранит копию прогресса). Навигация: Tab/стрелки/Enter, колесо; Esc — назад.
+# хранит копию прогресса). Бейдж «Новое» — ProfileService.new_abilities:
+# активен, пока способность не просмотрена (клик/наведение на карточку его
+# снимают — mark_ability_seen, запись в профиль). Навигация: Tab/стрелки/
+# Enter, колесо; Esc — назад.
 # Открытие из MainMenu и RunResult; возврат — туда, откуда пришли.
 extends Control
 
@@ -35,6 +38,7 @@ func _ready() -> void:
 	_refresh_all()
 	ProfileService.profile_loaded.connect(_on_profile_loaded)
 	ProfileService.unlocks_granted.connect(_on_unlocks_granted)
+	ProfileService.ability_seen.connect(_on_ability_seen)
 
 
 func _build_ui() -> void:
@@ -159,12 +163,15 @@ func _rebuild_cards() -> void:
 		var record: Dictionary = abilities[ability_id]
 		var id := StringName(str(ability_id))
 		var unlocked := ProfileService.is_ability_unlocked(id)
-		var is_new := App.session_new_abilities.has(id)
+		var is_new := ProfileService.is_ability_new(id)
 		var locked_text := "" if unlocked else _locked_text_for(id)
 		var card := AbilityCard.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.setup(record, _current_hero, unlocked, is_new, locked_text)
-		card.card_clicked.connect(_on_card_clicked)
+		# Клик (мышь/Enter) или наведение — способность просмотрена:
+		# бейдж «Новое» снят (11.8).
+		card.card_clicked.connect(_on_card_viewed)
+		card.card_viewed.connect(_on_card_viewed)
 		card.locked_card_clicked.connect(_on_card_locked_clicked)
 		_cards_box.add_child(card)
 
@@ -282,8 +289,18 @@ func _update_tab_buttons() -> void:
 			_tab_buttons[i].add_theme_stylebox_override("normal", UiTheme.tab_style(false))
 
 
-func _on_card_clicked(_card: AbilityCard) -> void:
-	pass  # открытая карта: звук уже сыгран в карточке; действий нет (11.8)
+## Клик (мышь/Enter) или наведение на открытую карточку — способность
+## просмотрена: бейдж «Новое» снят (11.8: бейдж активен, пока не просмотрен).
+func _on_card_viewed(card: AbilityCard) -> void:
+	ProfileService.mark_ability_seen(card.ability_id)
+
+
+## Сигнал ProfileService: бейдж снят — живое обновление карточки без rebuild.
+func _on_ability_seen(ability: StringName) -> void:
+	for child in _cards_box.get_children():
+		var card := child as AbilityCard
+		if card != null and card.ability_id == ability:
+			card.set_new(false)
 
 
 func _on_card_locked_clicked(card: AbilityCard) -> void:

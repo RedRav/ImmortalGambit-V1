@@ -1,8 +1,10 @@
 # ui/components/ability_card.gd
 # AbilityCard — карточка способности (Справочник 11.8, Справка; задача M6A).
 # Открытая: иконка в полном цвете, название, тип, полное описание, бейдж
-# «Открыто»; «Новое» — открыта в текущей сессии (App.session_new_abilities).
-# Закрытая: затемнена, иконка-силуэт, текст «Открывается подвигом: ...».
+# «Открыто»; «Новое» — открыта, но ещё не просмотрена в Арсенале
+# (ProfileService.new_abilities; бейдж снимается кликом или наведением —
+# сигнал card_viewed). Закрытая: затемнена, иконка-силуэт, текст
+# «Открывается подвигом: ...».
 # PanelContainer (авторазмер по контенту) + ручной фокус/клик/Enter —
 # клавиатурная навигация (Tab/стрелки/Enter, 11.2/11.8).
 class_name AbilityCard
@@ -10,6 +12,9 @@ extends PanelContainer
 
 signal card_clicked(card: AbilityCard)
 signal locked_card_clicked(card: AbilityCard)
+## Карточка просмотрена наведением (задержка 0,5 с) — Арсенал снимает бейдж
+## «Новое» (11.8: бейдж активен, пока способность не просмотрена).
+signal card_viewed(card: AbilityCard)
 
 var ability_id := StringName()
 var hero_id := StringName()
@@ -19,6 +24,7 @@ var is_new := false
 var _record: Dictionary = {}
 var _locked_text := ""
 var _hovered := false
+var _view_timer: Timer
 var _icon_rect: TextureRect
 var _name_label: Label
 var _type_label: Label
@@ -72,6 +78,13 @@ func _init() -> void:
 	focus_exited.connect(_update_style)
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
+	# Задержка «просмотра» наведением (card_viewed): короткий проход мышью
+	# над карточкой бейдж не снимает.
+	_view_timer = Timer.new()
+	_view_timer.wait_time = 0.5
+	_view_timer.one_shot = true
+	_view_timer.timeout.connect(_on_view_timeout)
+	add_child(_view_timer)
 
 
 ## Заполнение карточки. record — запись abilities.json (id/name_key/desc_key/
@@ -148,11 +161,29 @@ func _on_mouse_entered() -> void:
 	_hovered = true
 	_update_style()
 	UiFactory.play_ui_sound("ui_hover")
+	# Бейдж «Новое»: наведение с задержкой = просмотр (защита от случайного
+	# снятия при проходе мышью).
+	if unlocked and is_new:
+		_view_timer.start()
 
 
 func _on_mouse_exited() -> void:
 	_hovered = false
 	_update_style()
+	_view_timer.stop()
+
+
+func _on_view_timeout() -> void:
+	if is_new:
+		card_viewed.emit(self)
+
+
+## Живое обновление бейджа «Новое» без пересборки карточки (Арсенал: сигнал
+## ProfileService.ability_seen).
+func set_new(value: bool) -> void:
+	is_new = value
+	_view_timer.stop()
+	_refresh_badge()
 
 
 func _gui_input(event: InputEvent) -> void:

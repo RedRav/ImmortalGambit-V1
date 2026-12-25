@@ -579,10 +579,18 @@
   `pending_params` ставятся синхронно; `take_params()` — одноразовые параметры
   (сцена читает в своём `_ready`); `parse_seed(text)` — число или строка →
   hash; `start_new_run(seed)` / `continue_run()` / `has_unfinished_run()`
-  (SaveService); `session_new_abilities` — эфемерный UI-стейт (множество id
-  способностей, открытых В ТЕКУЩЕЙ сессии, для бейджа «Новое»; заполняется
-  подпиской на `ProfileService.unlocks_granted`, подключается call_deferred —
-  App._ready ПЕРВЫЙ, других автозагрузок ещё нет).
+  (SaveService).
+- **`core/meta/profile.gd` + `autoload/ProfileService.gd` (ДОПОЛНЕНИЕ M6A):**
+  `Profile.new_abilities` — способности, открытые, но ещё не просмотренные в
+  Арсенале (бейдж «Новое», 11.8); `mark_ability_new(id)` /
+  `mark_ability_seen(id) -> bool`; сериализация `to_dict`/`from_dict`
+  (аддитивное поле — версия 1 сохранена, старый файл без ключа → пустой
+  список; дубли/пустые ID отбрасываются). `ProfileService`: `evaluate_event`
+  дополняет список выданными способностями (перед записью файла);
+  `is_ability_new(id)` / `get_new_abilities()` / `mark_ability_seen(id)`
+  (снять бейдж + запись файла + сигнал `ability_seen`; повторный вызов —
+  no-op); `reset_profile` очищает список. Бейдж переживает перезапуск —
+  активен, пока способность не просмотрена (решение M6A).
 - **`autoload/Settings.gd` (autoload, РЕАЛИЗАЦИЯ):** `user://settings.cfg`
   (ConfigFile; запись СРАЗУ при set_setting); ключи: громкости
   master/music/sfx/ui (дефолты 80/60/80/70), полноэкранный режим,
@@ -620,8 +628,10 @@
   `play_ui_sound(name)` (ui_click/ui_hover/ui_back через AudioService).
 - **`ui/components/ability_card.gd` (AbilityCard extends PanelContainer):**
   открытая/закрытая (силэт + «Открывается подвигом: {название}» + условие);
-  бейджи «Открыто»/«Новое» (сессия через `App.session_new_abilities`);
-  фокус/клик/Enter; сигналы `card_clicked` / `locked_card_clicked`.
+  бейджи «Открыто»/«Новое» («Новое» — до просмотра: `is_new` из
+  ProfileService; наведение 0,5 с → сигнал `card_viewed`; `set_new(value)` —
+  живое обновление без пересборки); фокус/клик/Enter; сигналы `card_clicked` /
+  `locked_card_clicked` / `card_viewed`.
 - **`ui/components/xp_bar.gd` (XpBar extends ProgressBar):** наложенная
   метка (у ProgressBar НЕТ свойства `text`) + `label_text()`.
 - **Сцены:** boot (tr-заголовок + guarded-переход); main_menu (seed-поле
@@ -656,7 +666,8 @@
   плейсхолдер; Theme/AbilityText/XpBar. `tests/probe_ui_nav.tscn` —
   headless-аналог ручного сценария (Driver — вложенный класс Node на root,
   переживает смену сцен; 20 проверок). test_content.gd: счётчик ключей
-  134 → 208.
+  134 → 208. test_meta.gd: +3 теста бейджа «Новое» (lifecycle/сигнал/файл,
+  persist+reset, round-trip+терпимость; всего 226).
 - **Грабли Godot 4.8 (новые, M6A):** `AudioServer.add_bus()` — void (индекс =
   `bus_count - 1`); `StyleBoxFlat` — `border_width_*` свойства (сета нет);
   `ScrollContainer.ensure_control_visible` (у Control нет `ensure_visible`);
@@ -681,16 +692,16 @@
 
 **Сделано** (по `prompts/M6A_ui_shell.md`; подробности контрактов — в разделе «Контракты» выше, подраздел M6A):
 
-- **Тема и компоненты (12.1):** `UiTheme` (палитра, StyleBox-билдеры панелей/кнопок 5 состояний/карточек/XP-баров/вкладок, `build_theme` — default_font_size 16: основной текст ≥ 16 px); встроенные шрифты PixelifySans (заголовки) / Rubik (текст) — оба OFL (файлы лицензий в `assets/fonts/`), кириллица подтверждена — пункт M7 про шрифты фактически закрыт; `AssetCatalog` (отсутствующий файл → процедурный плейсхолдер 32×32, кэш, без падений); `AbilityText` (ручная замена `{key}`, неизвестный параметр → плейсхолдер); `UiFactory` (билдеры контролов + `play_ui_sound`: ui_click/ui_hover/ui_back через AudioService — заглушка допустима по промпту); `AbilityCard` (открытая/закрытая: силуэт + «Открывается подвигом: {название}» + условие; бейджи «Открыто»/«Новое»; фокус/клик/Enter; сигналы); `XpBar` (наложенная метка — у ProgressBar нет `text`). Отклонение: панели/кнопки/карточки — StyleBoxFlat (масштабируются без 9-slice); текстурные 9-slice — M7 с ассетами (12.2).
-- **Автозагрузки:** `App` — тема на root; `goto_scene`/`go_back`/`back_or_menu` с ОТЛОЖЕННОЙ сменой сцен (call_deferred — немедленная смена из `_ready` падает с ошибкой busy); `take_params`; `parse_seed` (число/строка → hash); `start_new_run`/`continue_run`/`has_unfinished_run`; `session_new_abilities` — эфемерный UI-стейт для бейджа «Новое» (подписка на `ProfileService.unlocks_granted`, подключается call_deferred — App._ready ПЕРВЫЙ). `Settings` — полная реализация: дефолты 80/60/80/70, `user://settings.cfg` (ConfigFile, запись сразу), clamp/нормализация, `settings_changed`, `apply_to_audio` (Master/Music/SFX/UI), `ensure_localization`, window mode, «Сбросить прогресс» с двойным подтверждением (ввод «СБРОС»), run.json НЕ удаляется, `set_path_for_tests`/`reload_from_disk`. `AudioService` — шины Music/SFX/UI + `play_sfx` no-op.
-- **Сцены:** boot; main_menu (seed-поле: число/строка → hash + инфо-метка; «Случайный seed» — явный refresh метки; overwrite-подтверждение; «Продолжить» по валидному run.json; сводка «Подвиги: X/11 · Способности: Y/30»); settings (4 слайдера, 3 CheckButton, скорость 100%/150%, язык только ru, Esc); help (правила, отличия от шахмат, все 30 способностей по HERO_ORDER с отметками, управление 11.2, мета-прогресс, прокрутка, возврат); arsenal (строго 11.8: верхняя панель 4 счётчика; «Способности» — 6 переключателей героев, 5 карточек `ability_pool`, locked → «Подвиги» + подсветка 0,2 с, счётчик «Открыто Y из 30» + подсказка про черновики; «Подвиги» — 11 строк 6.8 + награда + печать «Выполнено» золотом; Tab/стрелки/Enter/колесо, видимый фокус); заглушки map/battle/run_result. UI не хранит копию профиля/забега.
+- **Тема и компоненты (12.1):** `UiTheme` (палитра, StyleBox-билдеры панелей/кнопок 5 состояний/карточек/XP-баров/вкладок, `build_theme` — default_font_size 16: основной текст ≥ 16 px); встроенные шрифты PixelifySans (заголовки) / Rubik (текст) — оба OFL (файлы лицензий в `assets/fonts/`), кириллица подтверждена — пункт M7 про шрифты фактически закрыт; `AssetCatalog` (отсутствующий файл → процедурный плейсхолдер 32×32, кэш, без падений); `AbilityText` (ручная замена `{key}`, неизвестный параметр → плейсхолдер); `UiFactory` (билдеры контролов + `play_ui_sound`: ui_click/ui_hover/ui_back через AudioService — заглушка допустима по промпту); `AbilityCard` (открытая/закрытая: силуэт + «Открывается подвигом: {название}» + условие; бейджи «Открыто»/«Новое» — «Новое» до просмотра: наведение 0,5 с → сигнал `card_viewed`, `set_new()` для живого обновления; фокус/клик/Enter; сигналы); `XpBar` (наложенная метка — у ProgressBar нет `text`). Отклонение: панели/кнопки/карточки — StyleBoxFlat (масштабируются без 9-slice); текстурные 9-slice — M7 с ассетами (12.2).
+- **Автозагрузки:** `App` — тема на root; `goto_scene`/`go_back`/`back_or_menu` с ОТЛОЖЕННОЙ сменой сцен (call_deferred — немедленная смена из `_ready` падает с ошибкой busy); `take_params`; `parse_seed` (число/строка → hash); `start_new_run`/`continue_run`/`has_unfinished_run`. `ProfileService` (ДОПОЛНЕНИЕ M6A) — бейдж «Новое» «до просмотра»: `evaluate_event` помечает выданные способности в `Profile.new_abilities` (поле профиля — переживает перезапуск); `is_ability_new`/`get_new_abilities`/`mark_ability_seen` (снять бейдж + запись в файл + сигнал `ability_seen`); `reset_profile` очищает список. `Settings` — полная реализация: дефолты 80/60/80/70, `user://settings.cfg` (ConfigFile, запись сразу), clamp/нормализация, `settings_changed`, `apply_to_audio` (Master/Music/SFX/UI), `ensure_localization`, window mode, «Сбросить прогресс» с двойным подтверждением (ввод «СБРОС»), run.json НЕ удаляется, `set_path_for_tests`/`reload_from_disk`. `AudioService` — шины Music/SFX/UI + `play_sfx` no-op.
+- **Сцены:** boot; main_menu (seed-поле: число/строка → hash + инфо-метка; «Случайный seed» — явный refresh метки; overwrite-подтверждение; «Продолжить» по валидному run.json; сводка «Подвиги: X/11 · Способности: Y/30»); settings (4 слайдера, 3 CheckButton, скорость 100%/150%, язык только ru, Esc); help (правила, отличия от шахмат, все 30 способностей по HERO_ORDER с отметками, управление 11.2, мета-прогресс, прокрутка, возврат); arsenal (строго 11.8: верхняя панель 4 счётчика; «Способности» — 6 переключателей героев, 5 карточек `ability_pool`, locked → «Подвиги» + подсветка 0,2 с, счётчик «Открыто Y из 30» + подсказка про черновики; бейдж «Новое» до просмотра — клик/Enter/наведение 0,5 с снимают его (`ProfileService.mark_ability_seen`, живое обновление карточки); «Подвиги» — 11 строк 6.8 + награда + печать «Выполнено» золотом; Tab/стрелки/Enter/колесо, видимый фокус); заглушки map/battle/run_result. UI не хранит копию профиля/забега.
 - **Локализация:** +74 ключа `UI_*` (итого 208); все строки через `tr(key)`; `ContentDB._validate_localization` — рекурсивный скан закавыченных литералов `"UI_*"` в scenes/ui/presentation/autoload (строгий `tr("...")`-regex давал ложные «лишний ключ» — ключи уходят через массивы/хелперы).
-- **Тесты:** `test_ui_smoke.gd` (8 тестов, группа `ui_smoke`) + счётчик ключей test_content 134 → 208; `tests/probe_ui_nav.tscn` — headless-аналог ручного сценария (20 проверок, Driver на root переживает смену сцен).
+- **Тесты:** `test_ui_smoke.gd` (8 тестов, группа `ui_smoke`) + `test_meta.gd` (+3 теста бейджа «Новое»: lifecycle/сигнал/запись в файл, переживание перезагрузки + reset, round-trip + терпимое чтение; всего 226) + счётчик ключей test_content 134 → 208; `tests/probe_ui_nav.tscn` — headless-аналог ручного сценария (20 проверок, Driver на root переживает смену сцен).
 
 **Как проверено:**
 
-- `godot --headless --path . --script res://tests/run_tests.gd` → **223 passed, 0 failed** (exit 0).
-- `-- --full` → **223 passed, 0 failed** (exit 0, deep perft — ядро не менялось).
+- `godot --headless --path . --script res://tests/run_tests.gd` → **226 passed, 0 failed** (exit 0).
+- `-- --full` → **226 passed, 0 failed** (exit 0, deep perft — ядро не менялось).
 - `-- --filter=ui_smoke` → 8 passed.
 - `tools/validate_content.gd` → exit 0, **0 warnings** (6/30/11/11/208 ключей).
 - Boot-смокт: `--quit-after 5` → 0 ошибок (boot → меню работает в обычном режиме).
@@ -710,7 +721,7 @@
 
 - **Локализация** — через dest-файл `ru.ru.translation` (source `.csv` не резолвится в рантайме); ru.csv остаётся источником истины; `ru.ru.translation` уже отслеживался git'ом — коммитится как обычно (регенерируется импортом).
 - **Смена сцен отложена** (call_deferred) — безопасно из любого `_ready`; `scene_changed` эмитится после фактической смены.
-- **Бейдж «Новое»** — эфемерный UI-стейт (`App.session_new_abilities`), не профиль; обнуляется при перезапуске игры.
+- **Бейдж «Новое» — «до просмотра»** (правило получено при разборе записи; заменяет эфемерный `App.session_new_abilities`): список `new_abilities` живёт В ПРОФИЛЕ (переживает перезапуск — бейдж активен, пока способность не просмотрена); `ProfileService.evaluate_event` дополняет его при выдаче наград; клик/Enter по карточке или наведение с задержкой 0,5 с снимают бейдж (`mark_ability_seen` — запись в файл + сигнал `ability_seen`, живое обновление карточки `set_new`). Задержка наведения — защита от случайного снятия при проходе мышью. Бейдж «Новое!» в черновиках (M6C, «открыта подвигом в этом забеге») — отдельный механизм (run-скиоп, RunState), не путать.
 - **F9 («открыть все подвиги»)** — отложен до M6B (вместе с боевыми хоткеями F5–F8).
 - **9-slice** — StyleBoxFlat-билдеры сейчас; текстурные 9-slice — M7 с ассетами (12.2).
 - **Шрифты** — PixelifySans + Rubik (OFL) встроены; пункт M7 «шрифты» фактически закрыт.
@@ -718,7 +729,7 @@
 
 **Открытые вопросы (к приёмке M6A):**
 
-- Бейдж «Новое» — эфемерный (только текущая сессия): если он должен переживать перезапуск — это изменение схемы профиля (M6B+). Текущая трактовка: бейдж = «разблокировано в этой сессии».
+- Бейдж «Новое»: правило «до просмотра» (клик/наведение по конкретной карте; иначе — пока способность не просмотрена) получено при разборе записи и реализовано (см. решения); `new_abilities` в профиле — аддитивное поле, версия 1 сохранена (старый файл → пустой список, миграция не нужна).
 - F9 отложен до M6B — если нужно раньше, скажите на приёмке.
 
 **Дальше:** M6B — «Карта и бой» (`prompts/M6B_ui_map_battle.md`): доска/карта/бой поверх готового слоя забега (RunState/EncounterRunner/`battle_snapshot`/`refresh_outcome` — без зависимостей от сцен; F9 сюда же). UI-оболочка M6A даёт навигацию/тему/компоненты; AIService не autoload — создаётся сценой боя.

@@ -1,10 +1,9 @@
 # autoload/App.gd
 # App — каркас приложения (SPECIFICATION.md, 13.2; задача M6A): тема на root,
 # навигация goto_scene/go_back с передачей параметров, новый забег/продолжение.
-# App._ready выполняется ПЕРВЫМ (порядок автозагрузок 13.2): не обращаться
-# к другим автозагрузкам в _ready — подключение сервисов через call_deferred
-# (к этому моменту все автозагрузки в дереве). Логическое состояние забега
-# здесь не хранится (16.4): только навигация и эфемерный UI-стейт.
+# App._ready выполняется ПЕРВЫМ (порядок автозагрузок 13.2): в _ready не
+# обращаться к другим автозагрузкам. Логическое состояние забега здесь не
+# хранится (16.4): только навигация (бейдж «Новое» — в ProfileService).
 extends Node
 
 ## Короткие имена сцен (goto_scene принимает и полный путь).
@@ -26,27 +25,10 @@ signal scene_changed(scene: String)
 var last_scene_path := ""
 ## Параметры следующей сцены (одноразово: take_params() в _ready сцены).
 var pending_params: Dictionary = {}
-## Способности, открытые в текущей сессии — бейдж «Новое» в Арсенале (11.8).
-## Эфемерный UI-стейт (не копия прогресса): заполняется подпиской на
-## ProfileService.unlocks_granted, обнуляется при перезапуске приложения.
-var session_new_abilities: Array[StringName] = []
 
 
 func _ready() -> void:
 	get_tree().root.theme = UiTheme.build_theme()
-	_connect_services.call_deferred()
-
-
-func _connect_services() -> void:
-	if not ProfileService.unlocks_granted.is_connected(_on_unlocks_granted):
-		ProfileService.unlocks_granted.connect(_on_unlocks_granted)
-
-
-func _on_unlocks_granted(_new_achievements: Array, new_abilities: Array) -> void:
-	for id in new_abilities:
-		var ability := StringName(str(id))
-		if not session_new_abilities.has(ability):
-			session_new_abilities.append(ability)
 
 
 ## Переход по короткому имени (SCENE_PATHS) или полному пути. Параметры —

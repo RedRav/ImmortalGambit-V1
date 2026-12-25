@@ -3,7 +3,8 @@
 # Profile (18/0, порядок пула, round-trip), AchievementEngine (по парному
 # позитивному/негативному на каждый из 11 подвигов + границы + идемпотентность
 # + чистота), ProfileService (сразу запись на диск, FIFO-уведомления,
-# повреждённый файл, reset, ошибка записи, новый забег), RunStats/EncounterStats
+# повреждённый файл, reset, ошибка записи, новый забег, бейдж «Новое» —
+# открытые, но не просмотренные способности), RunStats/EncounterStats
 # (инкременты, round-trip, clone, reset).
 # Группа: meta (фильтр --filter=test_meta).
 # Все файлы — user://test_meta_*; реальный profile.json/run.json НЕ затрагиваются.
@@ -161,6 +162,7 @@ func test_profile_round_trip() -> void:
 	var profile := Profile.create_default()
 	profile.complete_achievement(&"ach_first_capture")
 	profile.complete_achievement(&"ach_elite_shadows")
+	profile.mark_ability_new(&"pawn_bayonet")
 	profile.stats["runs_started"] = 3
 	profile.stats["total_captures"] = 47
 	var json := JSON.new()
@@ -169,19 +171,22 @@ func test_profile_round_trip() -> void:
 	restored.from_dict(json.data)
 	assert_eq(restored.version, profile.version, "версия")
 	assert_eq(restored.completed_achievements, profile.completed_achievements, "подвиги")
+	assert_eq(restored.new_abilities, profile.new_abilities, "new_abilities")
 	assert_eq(restored.stats["runs_started"], 3, "stats.runs_started")
 	assert_eq(restored.stats["total_captures"], 47, "stats.total_captures")
 	assert_eq(restored.get_unlocked_abilities(_real_content()).size(), 21, "открытые после round-trip (18+3: pawn_bayonet + queen_mirror_swap + knight_circus)")
 
 
-## Открытые способности не хранятся отдельным списком (только вычисляются).
+## Открытые способности не хранятся отдельным списком (только вычисляются);
+## new_abilities — счётчик «новизны» бейджа, а не список открытых.
 func test_unlocked_not_stored_separately() -> void:
 	var profile := Profile.create_default()
 	profile.complete_achievement(&"ach_first_capture")
 	var dict := profile.to_dict()
 	assert_false(dict.has("unlocked_abilities"), "в to_dict нет списка открытых способностей")
 	assert_false(dict.has("unlocked"), "в to_dict нет ключа unlocked")
-	assert_eq(dict.keys().size(), 3, "только version/completed_achievements/stats")
+	assert_eq(dict.keys().size(), 4, "version/completed_achievements/stats/new_abilities")
+	assert_eq((dict["new_abilities"] as Array).size(), 0, "new_abilities пуст (заполняет ProfileService, не модель)")
 
 
 ## Неизвестные ключи статистики игнорируются; дубли подвигов отбрасываются.
@@ -419,6 +424,77 @@ func test_service_evaluate_writes_file_immediately() -> void:
 	assert_eq(service.get_unlocked_abilities().size(), 19, "pawn_bayonet открыт (18+1)")
 	assert_true(service.is_ability_unlocked(&"pawn_bayonet"), "is_ability_unlocked")
 	_cleanup_file(path)
+
+
+## Бейдж «Новое» (11.8, решение «до просмотра»): evaluate_event помечает
+## выданные способности новыми; mark_ability_seen снимает бейдж (запись в
+## файл + сигнал ability_seen один раз); повторная отметка — no-op.
+func test_service_new_ability_badge_lifecycle() -> void:
+	_sweep_test_files()
+	var path := "user://test_meta_badge.json"
+	var service = _new_service(path)
+	assert_eq(service.get_new_abilities().size(), 0, "профиль по умолчанию: бейджей «Новое» нет")
+	assert_false(service.is_ability_new(&"pawn_bayonet"), "закрытая способность — не новая")
+	assert_false(service.is_ability_new(&"king_royal_decree"), "стартовая способность — не новая")
+	var emitted: Array = [0]
+	service.ability_seen.connect(func(_ability: StringName): emitted[0] += 1)
+	service.evaluate_event(&"white_capture", _capture_context())
+	assert_true(service.is_ability_new(&"pawn_bayonet"), "после подвигов — бейдж «Новое»")
+	assert_eq(service.get_new_abilities(), [&"pawn_bayonet"], "список «Новых»")
+	assert_false(service.is_ability_new(&"king_royal_decree"), "стартовая — всё ещё не «Новая»")
+	var json := JSON.new()
+	assert_eq(json.parse(FileAccess.get_file_as_string(path)), OK, "профиль — валидный JSON")
+	assert_true((json.data["new_abilities"] as Array).has("pawn_bayonet"), "«Новое» записано в файл сразу")
+	service.mark_ability_seen(&"pawn_bayonet")
+	assert_false(service.is_ability_new(&"pawn_bayonet"), "mark_ability_seen — бейдж снят")
+	assert_eq(emitted[0], 1, "сигнал ability_seen — один раз")
+	service.mark_ability_seen(&"pawn_bayonet")
+	assert_eq(emitted[0], 1, "повторная отметка — без сигнала")
+	assert_true(service.is_ability_unlocked(&"pawn_bayonet"), "способность осталась открытой")
+	assert_eq(json.parse(FileAccess.get_file_as_string(path)), OK, "файл после снятия бейджа")
+	assert_false((json.data["new_abilities"] as Array).has("pawn_bayonet"), "снятие бейджа записано в файл")
+	_cleanup_file(path)
+
+
+## Список «Новых» переживает перезагрузку профиля (бейдж живёт до просмотра,
+## а не до перезапуска) и очищается reset_profile().
+func test_service_new_abilities_persist_and_reset() -> void:
+	_sweep_test_files()
+	var path := "user://test_meta_badge_persist.json"
+	var service = _new_service(path)
+	service.evaluate_event(&"white_capture", _capture_context())
+	service.evaluate_event(&"encounter_won", _win_context("act1_iron_towers", "elite", 0, false))
+	assert_eq(service.get_new_abilities().size(), 4, "«Новых» 4: pawn_bayonet + 3 награды элиты")
+	var reloaded = _new_service(path)
+	assert_eq(reloaded.get_new_abilities(), service.get_new_abilities(), "список переживает перезагрузку")
+	assert_true(reloaded.is_ability_new(&"pawn_bayonet"), "pawn_bayonet «Новая» после перезагрузки")
+	reloaded.reset_profile()
+	assert_eq(reloaded.get_new_abilities().size(), 0, "reset_profile очищает бейджи")
+	_cleanup_file(path)
+
+
+## Profile: new_abilities — round-trip и терпимое чтение (дубли/пустой ID/
+## отсутствующий ключ — старый файл без миграции).
+func test_profile_new_abilities_round_trip_lenient() -> void:
+	var profile := Profile.create_default()
+	profile.mark_ability_new(&"pawn_bayonet")
+	profile.mark_ability_new(&"pawn_bayonet")
+	assert_eq(profile.new_abilities, [&"pawn_bayonet"], "повторная mark_ability_new игнорируется")
+	profile.mark_ability_new(StringName(""))
+	assert_eq(profile.new_abilities.size(), 1, "пустой ID игнорируется")
+	var json := JSON.new()
+	assert_eq(json.parse(JSON.stringify(profile.to_dict())), OK, "JSON парсится")
+	var restored := Profile.new()
+	restored.from_dict(json.data)
+	assert_eq(restored.new_abilities, profile.new_abilities, "round-trip без потерь")
+	assert_true(restored.mark_ability_seen(&"pawn_bayonet"), "mark_ability_seen — true (был в списке)")
+	assert_false(restored.mark_ability_seen(&"pawn_bayonet"), "mark_ability_seen — false (уже нет)")
+	var legacy := Profile.new()
+	legacy.from_dict({"version": 1, "completed_achievements": [], "stats": {}})
+	assert_eq(legacy.new_abilities.size(), 0, "старый файл без ключа — пустой список")
+	var broken := Profile.new()
+	broken.from_dict({"version": 1, "new_abilities": ["pawn_bayonet", "pawn_bayonet", ""]})
+	assert_eq(broken.new_abilities, [&"pawn_bayonet"], "дубли/пустой ID в данных отброшены")
 
 
 ## Уведомления строго FIFO; несколько подвигов — в порядке каталога.
