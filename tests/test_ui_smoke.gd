@@ -1,15 +1,18 @@
 # tests/test_ui_smoke.gd
-# Дымовые тесты M6A: все .tscn загружаются и инстанцируются; все UI-скрипты
-# (ui/, presentation/, autoload/, scenes/) компилируются; все закавыченные
-# литералы "UI_*" из UI-скриптов есть в ru.csv; Settings — дефолты +
-# немедленная запись/round-trip (через set_path_for_tests); AssetCatalog —
-# плейсхолдер для отсутствующего файла; Theme/AbilityText/XpBar. Группа: ui_smoke
-# (фильтр --filter=ui_smoke или --filter=test_ui).
+# Дымовые тесты M6A + чистые функции presentation-слоя M6B: все .tscn
+# загружаются и инстанцируются; все UI-скрипты (ui/, presentation/,
+# autoload/, scenes/, tools/) компилируются; все закавыченные литералы
+# "UI_*" из UI-скриптов есть в ru.csv; Settings — дефолты + немедленная
+# запись/round-trip (через set_path_for_tests); AssetCatalog — плейсхолдер
+# для отсутствующего файла + контракт piece_texture (M6B); Theme/AbilityText/
+# XpBar; координаты доски/hit-test, группировка превращения (11.4), формулы
+# наклона (12.4), ASCII-карты фигур и приоритет маркеров (11.3/11.6).
+# Группа: ui_smoke (фильтр --filter=ui_smoke или --filter=test_ui).
 # Файлы: user://test_ui_settings.cfg (уборка в _teardown).
 extends "res://tests/assertions.gd"
 
 const SETTINGS_TEST_PATH := "user://test_ui_settings.cfg"
-const UI_SCRIPT_DIRS := ["res://scenes", "res://ui", "res://presentation", "res://autoload"]
+const UI_SCRIPT_DIRS := ["res://scenes", "res://ui", "res://presentation", "res://autoload", "res://tools"]
 
 ## Node-экземпляры, созданные тестами (освобождаются в _teardown).
 var _created: Array = []
@@ -32,7 +35,7 @@ func _teardown() -> void:
 # ============================================================================
 
 func test_all_scenes_load() -> void:
-	for dir_path in ["res://scenes", "res://ui"]:
+	for dir_path in ["res://scenes", "res://ui", "res://tools"]:
 		for path in _list_files(dir_path, ".tscn"):
 			var scene: PackedScene = ResourceLoader.load(path, "PackedScene")
 			assert_not_null(scene, "сцена загружается: %s" % path)
@@ -155,6 +158,135 @@ func test_xp_bar_setup() -> void:
 	assert_eq(bar.label_text(), "3/6", "текст полосы")
 	bar.setup(10, 6)
 	assert_eq(bar.value, 6.0, "значение ограничено порогом")
+
+
+# ============================================================================
+# M6B: чистые функции presentation-слоя
+# ============================================================================
+
+func test_board_view_square_coordinates() -> void:
+	# 11.3: a1 = индекс 0 слева-снизу; экран y вниз, (0, 0) = a8.
+	assert_eq(BoardView.square_to_pos(0), Vector2(0, 560), "a1 — низ-лево (0, 560)")
+	assert_eq(BoardView.square_to_pos(63), Vector2(560, 0), "h8 — верх-право (560, 0)")
+	assert_eq(BoardView.square_to_pos(-1), Vector2(-BoardView.CELL, -BoardView.CELL), "вне доски -> (-CELL, -CELL)")
+	assert_eq(BoardView.square_to_pos(64), Vector2(-BoardView.CELL, -BoardView.CELL), "вне доски -> (-CELL, -CELL)")
+	assert_eq(BoardView.square_to_rect(0), Rect2(0, 560, 80, 80), "прямоугольник клетки a1")
+	# Round-trip: центр каждой клетки -> тот же индекс (все 64).
+	for square in 64:
+		var center: Vector2 = BoardView.square_to_pos(square) + Vector2(BoardView.CELL * 0.5, BoardView.CELL * 0.5)
+		assert_eq(BoardView.pos_to_square(center), square, "round-trip центра -> индекс %d" % square)
+	# Пиксельный hit-test: вне доски -> -1; угловые клетки.
+	assert_eq(BoardView.pos_to_square(Vector2(-1, 0)), -1, "x < 0 -> -1")
+	assert_eq(BoardView.pos_to_square(Vector2(0, -1)), -1, "y < 0 -> -1")
+	assert_eq(BoardView.pos_to_square(Vector2(BoardView.BOARD_PX, 0)), -1, "x >= 640 -> -1")
+	assert_eq(BoardView.pos_to_square(Vector2(0, BoardView.BOARD_PX)), -1, "y >= 640 -> -1")
+	assert_eq(BoardView.pos_to_square(Vector2(636, 4)), 63, "hit-test h8")
+	assert_eq(BoardView.pos_to_square(Vector2(4, 636)), 0, "hit-test a1")
+
+
+func test_board_view_marker_priority() -> void:
+	# 11.3/11.6: форма маркера != цвет; приоритет swap > special > capture > normal.
+	assert_true(BoardView.marker_rank(&"swap") > BoardView.marker_rank(&"special"), "swap > special")
+	assert_true(BoardView.marker_rank(&"special") > BoardView.marker_rank(&"capture"), "special > capture")
+	assert_true(BoardView.marker_rank(&"capture") > BoardView.marker_rank(&"normal"), "capture > normal")
+	var swap_move := Move.new()
+	swap_move.flags = {"swap": true}
+	assert_eq(BoardView.marker_kind(swap_move), &"swap", "флаг swap -> маркер swap")
+	var special_move := Move.new()
+	special_move.ability_id = &"king_royal_decree"
+	assert_eq(BoardView.marker_kind(special_move), &"special", "способность -> маркер special")
+	var capture_move := Move.new()
+	capture_move.flags = {"capture": true}
+	assert_eq(BoardView.marker_kind(capture_move), &"capture", "флаг capture -> маркер capture")
+	assert_eq(BoardView.marker_kind(Move.new()), &"normal", "без флагов -> обычный маркер")
+
+
+func test_board_input_promotion_grouping() -> void:
+	# Превращение (11.4): группировка ходов на клетку + фиксированный порядок Q/R/B/N.
+	# e7 = 38, e8 = 46 (0 = a1;promotion — вперемешку, порядок задаёт promotion_options).
+	var moves: Array = []
+	for promotion in [&"knight", &"queen", &"rook", &"bishop"]:
+		var move := Move.new()
+		move.from = 38
+		move.to = 46
+		move.promotion = promotion
+		moves.append(move)
+	var other := Move.new()
+	other.to = 0
+	moves.append(other)
+	var on_target := BoardInputController.moves_to_square(moves, 46)
+	assert_eq(on_target.size(), 4, "4 хода на e8")
+	assert_true(BoardInputController.needs_promotion_choice(on_target), ">= 2 ходов с promotion — нужен выбор")
+	assert_eq(BoardInputController.promotion_options(on_target), [&"queen", &"rook", &"bishop", &"knight"], "порядок Q/R/B/N")
+	# Один ход без promotion и одиночный ход — выбор не нужен.
+	var mixed: Array = on_target.duplicate()
+	(mixed[0] as Move).promotion = &""
+	assert_false(BoardInputController.needs_promotion_choice(mixed), "ход без promotion — выбор не нужен")
+	assert_eq(BoardInputController.promotion_options(mixed), [&"queen", &"rook", &"bishop"], "пропавший вариант исключён")
+	assert_false(BoardInputController.needs_promotion_choice([on_target[0]]), "одиночный ход — выбор не нужен")
+
+
+func test_drag_lean_formulas() -> void:
+	# 12.4: экспоненциальное сглаживание + clamp смещения/наклона; reduce_motion -> 0.
+	var smoothed := DragLean.smooth_velocity(Vector2.ZERO, Vector2(1000, 0), DragLean.SMOOTH_TAU)
+	assert_true(abs(smoothed.x - 1000.0 * (1.0 - exp(-1.0))) < 0.001, "сглаживание по формуле 12.4")
+	var offset := DragLean.offset_for(Vector2(100, 0))
+	assert_true(abs(offset.x - 3.5) < 0.000001 and offset.y == 0.0, "offset = v * 0.035")
+	assert_eq(DragLean.offset_for(Vector2(100000, -100000)), Vector2(8, -8), "offset ограничен ±8")
+	var rotation := DragLean.rotation_for(Vector2(100, 0))
+	assert_true(abs(rotation - 0.035) < 0.000001, "rotation = v.x * 0.00035")
+	assert_eq(DragLean.rotation_for(Vector2(1000000, 0)), 0.10, "rotation ограничен 0.10")
+	assert_eq(DragLean.rotation_for(Vector2(-1000000, 0)), -0.10, "rotation ограничен -0.10")
+	var normal := DragLean.frame_values(Vector2(100, 50), false)
+	assert_eq(normal["offset"], DragLean.offset_for(Vector2(100, 50)), "frame_values — обычный режим")
+	assert_eq(normal["rotation"], DragLean.rotation_for(Vector2(100, 50)), "frame_values — обычный режим")
+	var reduced := DragLean.frame_values(Vector2(100, 50), true)
+	assert_eq(reduced["offset"], Vector2.ZERO, "reduce_motion — offset 0 (11.6)")
+	assert_eq(reduced["rotation"], 0.0, "reduce_motion — rotation 0 (11.6)")
+
+
+func test_piece_art_maps() -> void:
+	# ASCII-карты 20×20: размеры, алфавит .MSA, зеркальная симметрия половин.
+	for type in [&"king", &"queen", &"rook", &"bishop", &"pawn"]:
+		var map := PieceArt.pixel_map(type)
+		assert_eq(map.size(), 20, "%s: 20 строк" % type)
+		for row in map:
+			var text: String = row
+			assert_eq(text.length(), 20, "%s: 20 символов в строке" % type)
+			for ch in text:
+				assert_true(".MSA".contains(ch), "%s: алфавит .MSA" % type)
+			var half: String = text.substr(0, 10)
+			var mirrored := ""
+			for i in range(9, -1, -1):
+				mirrored += half[i]
+			assert_eq(text.substr(10, 10), mirrored, "%s: зеркальная симметрия" % type)
+	var knight_map := PieceArt.pixel_map(&"knight")
+	assert_eq(knight_map.size(), 20, "knight: 20 строк")
+	for row in knight_map:
+		assert_eq((row as String).length(), 20, "knight: 20 символов в строке")
+	# Неизвестный тип — пустая карта (push_warning, без падения).
+	for row in PieceArt.pixel_map(&"dragon"):
+		assert_eq(row, ".".repeat(20), "неизвестный тип: пустая карта")
+
+
+func test_piece_art_image_and_catalog() -> void:
+	# Изображение 40×40 (блоки 2×2) + контракт AssetCatalog (12.2; M7 — замена файла).
+	for white in [true, false]:
+		var image := PieceArt.build_image(&"king", white)
+		assert_eq(image.get_size(), Vector2i(40, 40), "изображение 40×40")
+		var painted := 0
+		for y in 40:
+			for x in 40:
+				if image.get_pixel(x, y).a > 0.0:
+					painted += 1
+		assert_true(painted > 100, "у короля есть тело (закрашено пикселей: %d)" % painted)
+	assert_eq(AssetCatalog.piece_path(&"knight", true), "res://assets/pieces/w_knight.png", "путь белого коня")
+	assert_eq(AssetCatalog.piece_path(&"pawn", false), "res://assets/pieces/b_pawn.png", "путь чёрной пешки")
+	for type in [&"king", &"queen", &"rook", &"bishop", &"knight", &"pawn"]:
+		var texture := AssetCatalog.piece_texture(type, true)
+		assert_not_null(texture, "piece_texture не null: %s" % type)
+		if texture != null:
+			assert_eq(texture.get_size(), Vector2(40, 40), "piece_texture 40×40: %s" % type)
 
 
 # ============================================================================

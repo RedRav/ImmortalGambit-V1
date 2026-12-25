@@ -985,9 +985,10 @@ func _validate_localization(errors: Array[String], warnings: Array[String]) -> v
 					referenced[str(phase.get("intro_key", ""))] = "встреча '%s' фаза" % encounter_id
 	# UI-*ключи (M6A): любой закавыченный литерал "UI_..." в UI-скриптах
 	# (прямой tr("UI_...") и передача ключа через массив/хелпер). Динамические
-	# ключи (ABL_/HERO_/ACH_/ENC_) покрыты проверками выше.
+	# ключи (ABL_/HERO_/ACH_/ENC_) покрыты проверками выше. tools/ сканируется
+	# с M6B: отладочные сцены (board_preview) тоже держат тексты в ru.csv.
 	var ui_regex := RegEx.create_from_string("\"(UI_[A-Za-z0-9_]+)\"")
-	for ui_dir in ["res://scenes", "res://ui", "res://presentation", "res://autoload"]:
+	for ui_dir in ["res://scenes", "res://ui", "res://presentation", "res://autoload", "res://tools"]:
 		_scan_ui_keys_in_dir(ui_dir, ui_regex, referenced)
 	for key in referenced.keys():
 		if not localization.has(key):

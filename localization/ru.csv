@@ -204,6 +204,60 @@ UI_ARSENAL_REWARD,Награда:
 UI_TYPE_ACTIVE,Активная
 UI_TYPE_PASSIVE,Пассивная
 UI_TYPE_TRIGGER,Триггер
-UI_STUB_MAP,Карта — будет в M6B
-UI_STUB_BATTLE,Бой — будет в M6B
 UI_STUB_RUN_RESULT,Итоги забега — будет в M6C
+UI_MAP_TITLE,Карта забега
+UI_MAP_SEED,Seed забега: {seed}
+UI_MAP_CONTINUE,Продолжить бой
+UI_MAP_HEROES,Герои
+UI_MAP_EXIT_TITLE,Выйти в меню?
+UI_MAP_EXIT_TEXT,Забег сохранён. Выйти в главное меню?
+UI_MAP_LOAD_ERROR_TITLE,Ошибка загрузки забега
+UI_MAP_LOAD_ERROR_TEXT,Не удалось загрузить run.json — забег повреждён. Возврат в меню.
+UI_MAP_RUN_OVER,Забег завершён
+UI_MAP_HINT,Tab или стрелки — выбор узла; Enter — бой; Esc — меню
+UI_TO_BATTLE,В бой
+UI_ENEMY,Противник
+UI_ENEMY_ABILITIES,Способности противника
+UI_ENEMY_NO_ABILITIES,Способностей нет
+UI_BATTLE_XP_REWARD,Награда XP: {xp}
+UI_BATTLE_XP_BONUS,Бонус XP за встречу: +{bonus}
+UI_AI_PROFILE,Сложность AI: {profile}
+UI_AI_RECRUIT,Новобранец
+UI_AI_REGULAR,Рядовой
+UI_AI_VETERAN,Ветеран
+UI_AI_ELITE,Элита
+UI_AI_BOSS,Босс
+UI_TARGET_ALL_ROOKS,Все ладьи
+UI_TARGET_ALL_PAWNS,Все пешки
+UI_TARGET_ALL_KNIGHTS,Все кони
+UI_TARGET_ALL_BISHOPS,Все слоны
+UI_TARGET_ALL_QUEENS,Все ферзи
+UI_TARGET_ALL_KINGS,Все короли
+UI_TARGET_SQUARE,Фигура на {square}: {piece}
+UI_TURN_YOURS,Ваш ход
+UI_TURN_AI,Противник думает…
+UI_MOVE_COUNTER,Ходы: {done}/{max}
+UI_STATUS_CHECK,Шах!
+UI_STATUS_REPETITION,Повторение ×{n}
+UI_HINT_SELECT,Перетащите фигуру или кликните по ней
+UI_HINT_SELECTED,Кликните по подсвеченной клетке; Esc — отмена
+UI_HINT_WHITE_WON,Победа белых!
+UI_HINT_BLACK_WON,Победа чёрных!
+UI_HINT_STALEMATE,Пат — поражение
+UI_HINT_REPETITION,Повторение позиции — поражение
+UI_HINT_MOVE_LIMIT,Лимит ходов — поражение
+UI_PAUSE,Пауза
+UI_PAUSE_STUB,Меню паузы — будет в M6C
+UI_USES_SIDE,Осталось использований: {n}
+UI_PROMOTION_TITLE,Выберите превращение
+UI_HERO_LEVEL,Ур. {level}
+UI_PREVIEW_TITLE,Отладка: просмотр доски
+UI_PREVIEW_STANDARD,Стандартная позиция
+UI_PREVIEW_PROMOTION,Позиция с превращением
+UI_PREVIEW_HINT,Перетаскивание; клик-клик; клавиатура (Tab/стрелки/Enter; F1 — справка)
+UI_PREVIEW_POSITION,Позиция: {name}
+UI_PREVIEW_LAST_MOVE,Ход: {move} · способность: {ability} · превращение: {promotion}
+UI_PREVIEW_SELECTED,Выбрано: {square}
+UI_PREVIEW_INFO,Фигура: {piece} · клетка: {square}
+UI_DEBUG_OVERLAY_TITLE,Отладка (F7 — закрыть)
+UI_DEBUG_STATE,узел: {node} · встреча: {encounter} · стадия: {stage} · AI seed: {seed} · ply: {ply} · статус: {status} · FSM: {fsm}

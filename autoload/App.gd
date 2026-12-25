@@ -123,3 +123,17 @@ func _resolve_scene_path(scene: String) -> String:
 	if scene.begins_with("res://") or scene.begins_with("user://"):
 		return scene
 	return str(SCENE_PATHS.get(scene, ""))
+
+
+## Горячие клавиши отладки (14.4): F9 — открыть все подвиги/способности в
+## профиле. Только debug-сборка (OS.is_debug_build()); работает на любом экране.
+func _unhandled_input(event: InputEvent) -> void:
+	if not OS.is_debug_build():
+		return
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if (event as InputEventKey).keycode == KEY_F9:
+		var result := ProfileService.debug_unlock_all()
+		var new_achievements: Array = result["new_achievements"]
+		var new_abilities: Array = result["new_abilities"]
+		print("Debug F9: открыто подвигов: %d, новых способностей: %d" % [new_achievements.size(), new_abilities.size()])

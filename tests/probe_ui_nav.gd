@@ -1,7 +1,8 @@
-# tests/probe_ui_nav.gd — временный пробник ручного сценария M6A (обычный
-# режим, headless): boot -> menu -> новый забег (seed) -> map-заглушка ->
-# назад -> «Продолжить» активна -> подтверждение перезаписи -> Арсенал ->
-# Настройки -> Справка (30 карточек). Песочница: user://test_nav_run.json.
+# tests/probe_ui_nav.gd — пробник ручного сценария навигации (обычный режим,
+# headless): boot -> menu -> новый забег (seed) -> map -> назад -> «Продолжить»
+# активна -> подтверждение перезаписи -> Арсенал -> Настройки -> Справка
+# (30 карточек) -> M6B: map -> брифинг -> «В бой» -> доска -> ход -> «В меню»
+# -> F8 (перегенерация с тем же seed). Песочница: user://test_nav_run.json.
 #
 # Драйвер — вложенный класс Node, добавленный на root (не в сцену): сцена
 # меняется, драйвер переживает переходы и может ждать кадры (coroutine на
@@ -36,6 +37,7 @@ class Driver extends Node:
 		await _step_continue_and_overwrite()
 		await _step_arsenal()
 		await _step_settings_help()
+		await _step_map_battle()
 		_finish()
 
 	# Отложенные смены сцены (включая вложенные: boot._ready -> menu) отрабатывают
@@ -63,7 +65,7 @@ class Driver extends Node:
 		_check(menu._summary_label.text.begins_with("Подвиги"), "сводка профиля отрисована")
 		menu._on_new_run_pressed()
 		await _settle()
-		_check(_current_is("res://scenes/map.tscn"), "новый забег -> map-заглушка")
+		_check(_current_is("res://scenes/map.tscn"), "новый забег -> map")
 		_check(FileAccess.file_exists("user://test_nav_run.json"), "run.json создан")
 		var run := SaveService.load_run()
 		_check(run != null and run.seed_value == 12345, "seed 12345 сохранён")
@@ -110,6 +112,52 @@ class Driver extends Node:
 		await _settle()
 		_check(_current_is("res://scenes/help.tscn"), "Справка открыта")
 		_check(_count_type(get_tree().current_scene, "AbilityCard") == 30, "30 карточек в справке")
+
+	# M6B: карта -> брифинг -> «В бой» -> доска -> ход -> «В меню» -> F8.
+	func _step_map_battle() -> void:
+		App.goto_scene("map")
+		await _settle()
+		var map := get_tree().current_scene
+		_check(_current_is("res://scenes/map.tscn"), "map открыт")
+		_check(map._canvas != null, "холст карты построен")
+		var available: Array = map._run.get_available_nodes()
+		_check(not available.is_empty(), "есть доступные узлы")
+		if available.is_empty():
+			return
+		var node_id := str(available[0])
+		_check(str(map._run.nodes[node_id]["state"]) == RunState.NODE_AVAILABLE, "узел доступен до «В бой»")
+		map._on_node_activated(node_id)
+		await _settle()
+		_check(_current_is("res://scenes/battle.tscn"), "узел -> бой (брифинг)")
+		var battle := get_tree().current_scene
+		_check(battle._briefing_root != null and battle._briefing_root.visible, "брифинг показан")
+		_check(str(battle._run.nodes[node_id]["state"]) == RunState.NODE_AVAILABLE, "узел НЕ отмечен до «В бой»")
+		battle._on_to_battle_pressed()
+		await _settle()
+		_check(str(battle._run.nodes[node_id]["state"]) == RunState.NODE_CURRENT, "«В бой» отмечает узел")
+		_check(battle._board != null and battle._board_root != null, "доска показана")
+		_check(battle._stage != null, "стадия загружена")
+		# Ход e2-e4 через путь контроллера (resolve_move + apply_move + after_move).
+		battle._on_move_requested(12, 28, &"", &"")
+		_check(int(battle._stage.ply) == 1, "ход e2-e4 применён (ply=1)")
+		# Ответ чёрных (M6B: ходят обе стороны без AI): счётчик — полные ходы.
+		battle._on_move_requested(52, 36, &"", &"")
+		_check(int(battle._stage.ply) == 2, "ответ e7-e5 применён (ply=2)")
+		_check(battle._moves_label.text.contains("1/50"), "счётчик ходов: 1/50")
+		battle._on_to_menu_pressed()
+		await _settle()
+		_check(_current_is("res://scenes/map.tscn"), "«В меню» -> map")
+		# F8: перегенерация с тем же seed — тот же набор узлов.
+		map = get_tree().current_scene
+		var ids_before: Array = map._run.nodes.keys()
+		map._debug_regenerate_map()
+		var same: bool = ids_before.size() == map._run.nodes.size()
+		for id in ids_before:
+			if not map._run.nodes.has(id):
+				same = false
+		_check(same, "F8: тот же seed -> тот же набор узлов")
+		var start_state := str(map._run.nodes[str(ids_before[0])]["state"])
+		_check(start_state == RunState.NODE_UNVISITED or start_state == RunState.NODE_AVAILABLE, "F8: состояния узлов сброшены")
 
 	func _finish() -> void:
 		for failure in _failures:

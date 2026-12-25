@@ -167,6 +167,40 @@ func reset_profile() -> void:
 	profile_loaded.emit(_profile)
 
 
+## Отладка (14.4, F9): открыть ВСЕ подвиги (и производные способности) в
+## профиле — для тестирования Арсенала/черновиков. Вызывается сценами только
+## при OS.is_debug_build(). Идемпотентно; пишет файл и излучает
+## unlocks_granted (те же побочные эффекты, что и evaluate_event).
+func debug_unlock_all() -> Dictionary:
+	if _profile == null:
+		bootstrap()
+	var before := _profile.get_unlocked_abilities(_content)
+	var new_achievements: Array[StringName] = []
+	for entry_variant in _content.get("achievements", []):
+		var record: Dictionary = entry_variant
+		var id := StringName(str(record.get("id", "")))
+		if id != &"" and not _profile.is_achievement_completed(id):
+			_profile.complete_achievement(id)
+			new_achievements.append(id)
+	var new_abilities: Array[StringName] = []
+	if new_achievements.is_empty():
+		return {"new_achievements": new_achievements, "new_abilities": new_abilities}
+	for id in _profile.get_unlocked_abilities(_content):
+		if not before.has(id):
+			new_abilities.append(id)
+	# Бейдж «Новое» (11.8): выданные способности — не просмотренные.
+	for id in new_abilities:
+		_profile.mark_ability_new(id)
+	var saved := _save_profile()
+	_notifications.append({
+		"achievements": new_achievements,
+		"abilities": new_abilities,
+		"saved": saved,
+	})
+	unlocks_granted.emit(new_achievements, new_abilities)
+	return {"new_achievements": new_achievements, "new_abilities": new_abilities}
+
+
 # ============================================================================
 # Внутреннее
 # ============================================================================
