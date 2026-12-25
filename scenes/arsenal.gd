@@ -58,13 +58,20 @@ func _build_ui() -> void:
 	var top_box := HBoxContainer.new()
 	top_box.add_theme_constant_override("separation", 24)
 	top_panel.add_child(top_box)
+	# Счётчики горизонтальной строки (HBox): AUTOWRAP_OFF — autowrap-лейбл
+	# без EXPAND сжимается до ~1 px (вертикальный текст; те же грабли, что
+	# map/battle, ручная проверка M6B).
 	_ach_label = UiFactory.label("")
+	_ach_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top_box.add_child(_ach_label)
 	_abl_label = UiFactory.label("")
+	_abl_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top_box.add_child(_abl_label)
 	_bosses_label = UiFactory.label("")
+	_bosses_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top_box.add_child(_bosses_label)
 	_runs_label = UiFactory.label("")
+	_runs_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top_box.add_child(_runs_label)
 	# Вкладки + «Назад» (возврат — туда, откуда пришли).
 	_tab_row = HBoxContainer.new()
@@ -204,6 +211,7 @@ func _rebuild_achievements() -> void:
 		reward_box.add_theme_constant_override("separation", 8)
 		info.add_child(reward_box)
 		var reward_label := UiFactory.label(tr("UI_ARSENAL_REWARD"))
+		reward_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		reward_label.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 		reward_box.add_child(reward_label)
 		for reward_id in record.get("reward_abilities", []):
@@ -215,6 +223,7 @@ func _rebuild_achievements() -> void:
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			reward_box.add_child(icon)
 			var ability_name := UiFactory.label(tr(str(ability_record.get("name_key", ""))))
+			ability_name.autowrap_mode = TextServer.AUTOWRAP_OFF
 			reward_box.add_child(ability_name)
 		# Статус: золотая печать «Выполнено» или «Не выполнено» (11.8).
 		var status_box := VBoxContainer.new()
@@ -228,6 +237,7 @@ func _rebuild_achievements() -> void:
 			status_box.add_child(seal)
 		else:
 			var not_done := UiFactory.label(tr("UI_ARSENAL_NOT_COMPLETED"))
+			not_done.autowrap_mode = TextServer.AUTOWRAP_OFF
 			not_done.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 			status_box.add_child(not_done)
 		_achievements_box.add_child(row)
