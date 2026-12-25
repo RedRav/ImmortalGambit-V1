@@ -31,9 +31,9 @@ var _board_input: BoardInputController = null
 var _battle_controller: BattleController = null
 var _tooltip: AbilityTooltip = null
 # M7 фикс (11.2 «справка по фигуре»): панель способностей+остатков фигуры;
-# hover_piece/info_requested раньше не были подключены к сцене боя.
+# показ — ПКМ/F1 (решение человека: наведение не показывает — шумно).
 var _piece_help: PieceHelp = null
-## Закреплённая справка (ПКМ/F1): uid фигуры в _stage; -1 — не закреплена.
+## Панель справки (ПКМ/F1): uid фигуры в _stage; -1 — скрыта.
 var _piece_help_uid := -1
 # M7: контейнер доски (рамка+поле) — цель тряски (12.3: трясётся КОНТЕЙНЕР
 # доски, не весь UI); рамка — палитра босс-фазы; слой «отдачи» (частицы/
@@ -362,12 +362,12 @@ func _start_battle() -> void:
 	_board_input.move_requested.connect(_on_move_requested)
 	_board_input.selection_changed.connect(_on_selection_changed)
 	_board_input.set_input_enabled(true)
-	# M7 фикс (11.2): справка по фигуре — наведение (временно) + ПКМ/F1
-	# (закрепление). Панель над доской, под оверлеями (добавляются позже).
+	# M7 фикс (11.2 «справка по фигуре»): панель способностей+остатков фигуры;
+	# показ — ПКМ/F1 (решение человека: наведение НЕ показывает — шумно).
+	# Панель над доской, под оверлеями (добавляются позже).
 	_piece_help_uid = -1
 	_piece_help = PieceHelp.new()
 	_board_root.add_child(_piece_help)
-	_board_input.hover_piece.connect(_on_hover_piece)
 	_board_input.info_requested.connect(_on_piece_info_requested)
 	# Контроллер боя (13.7; логика — presentation/, 16.4).
 	_battle_controller = BattleController.new(ContentDB.get_content())
@@ -431,10 +431,6 @@ func _on_move_applied(move: Move, events: Array, _is_player: bool) -> void:
 	_stage = _battle_controller.stage
 	_board.render(_stage)
 	_board_input.set_state(_stage)
-	# M7 фикс (11.2): временная справка по наведению устарела после хода
-	# (карта атак/остатки изменились) — скрыть; закреплённую обновит _refresh_hud.
-	if _piece_help_uid < 0 and _piece_help != null:
-		_piece_help.hide_help()
 	_play_event_sounds(events, move)
 	var duration := _animate_move(move, events, _board_input.last_move_was_drag)
 	_schedule_anim_done(duration, events)
@@ -1270,27 +1266,11 @@ func _on_selection_changed(_from_square: int) -> void:
 	_refresh_hint()
 
 
-## Наведение на фигуру на доске (11.2 «справка по фигуре», M7 фикс): панель
+## ПКМ/F1 по фигуре (11.2 «справка по фигуре», M7 фикс): показать панель
 ## способностей + остатки использований (ЛЮБОЙ фигуры, не только белых —
-## израсходованную способность противника видно). При уходе курсора — скрыть
-## (если не закреплена). Пока закреплена — панель не следует за наведением.
-func _on_hover_piece(uid: int) -> void:
-	if _piece_help == null or _stage == null:
-		return
-	if uid < 0:
-		if _piece_help_uid < 0:
-			_piece_help.hide_help()
-		return
-	if _piece_help_uid >= 0:
-		return
-	var piece: PieceState = _stage.pieces.get(uid)
-	if piece == null or not piece.alive:
-		return
-	_show_piece_help(piece)
-
-
-## ПКМ/F1 по фигуре (11.2): закрепить/открепить панель справки. Повторный
-## ПКМ по той же фигуре — открепить; Esc — открепить; новый бой/фаза — открепить.
+## израсходованную способность противника видно). Повторный ПКМ по той же
+## фигуре — убрать; Esc — убрать; новый бой/фаза — снять. НАВЕДЕНИЕ панель
+## не показывает (решение человека: постоянно всплывающая панель шумит).
 func _on_piece_info_requested(piece: PieceState) -> void:
 	if _piece_help == null or piece == null:
 		return
@@ -1309,8 +1289,8 @@ func _show_piece_help(piece: PieceState) -> void:
 	_piece_help.show_for(piece, _stage, ContentDB.abilities, anchor, _tooltip)
 
 
-## Обновить закреплённую панель (после каждого хода/траты способности:
-## остатки пересчитываются; фигура пропала/взята — открепить). Из _refresh_hud.
+## Обновить панель справки после каждого хода/траты способности: остатки
+## пересчитываются; фигура пропала/взята — снять. Из _refresh_hud.
 func _refresh_piece_help() -> void:
 	if _piece_help == null or _piece_help_uid < 0 or _stage == null:
 		return
