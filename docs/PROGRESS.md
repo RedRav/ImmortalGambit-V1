@@ -5,7 +5,7 @@
 ## Текущее состояние
 
 - **Следующий этап:** M6C — «Оверлеи и итоги» (`prompts/M6C_ui_overlays_results.md`).
-- **Принято этапов:** 8 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`). M6B — ожидает приёмки (коммит `0635fa6`).
+- **Принято этапов:** 9 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`; M6B — 2026-12-25, коммит `0635fa6` + фиксы ручной проверки `9ce7e55` + `7afdbc7` + `4852028` + `c857da4`).
 - **Последний зелёный прогон тестов:** 2026-12-25 — `232 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
   с `-- --full` — тоже `233 passed, 0 failed`;
@@ -27,7 +27,7 @@
 | M4 | `prompts/M4_ai.md` | принят | `75311c3` | ИИ: профили/evaluator/search/AIService (7.2/8.1–8.5), фикс swap-отката, 13 тестов, замеры (balance_report.md) |
 | M5 | `prompts/M5_run_layer.md` | принят | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
 | M6A | `prompts/M6A_ui_shell.md` | принят | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
-| M6B | `prompts/M6B_ui_map_battle.md` | ожидает приёмки | `0635fa6` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +6 (232), probe +16 (36) |
+| M6B | `prompts/M6B_ui_map_battle.md` | принят | `0635fa6`+`9ce7e55`+`7afdbc7`+`4852028`+`c857da4` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +7 (233), probe +20 (40) |
 | M6C | `prompts/M6C_ui_overlays_results.md` | не начат | — | — |
 | M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
 | M8 | `prompts/M8_stabilization.md` | не начат | — | — |
@@ -844,7 +844,7 @@
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
 
-### 2026-12-25 — M6B «Карта и бой» (ожидает приёмки, коммит `0635fa6`)
+### 2026-12-25 — M6B «Карта и бой» (принят, коммит `0635fa6` + фиксы `9ce7e55`/`7afdbc7`/`4852028`/`c857da4`)
 
 - **Что сделано:** presentation-слой доски — `PieceArt` (процедурный
   пиксель-арт 6 силуэтов 20×20 → текстура 40×40, автоконтур, палитры 12.1),
