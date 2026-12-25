@@ -153,6 +153,26 @@ class Driver extends Node:
 		await _drag_between(board_origin + BoardView.square_to_pos(52) + Vector2(40, 40), board_origin + BoardView.square_to_pos(36) + Vector2(40, 40))
 		_check(int(battle._stage.ply) == 2, "мышь: drag e7->e5 исполнен")
 		_check(battle._moves_label.text.contains("1/50"), "счётчик ходов: 1/50")
+		# Оверлей превращения: раскладка (регрессия M6B — anchors ВНЕ дерева
+		# раздували rect на размер уровня: панель уезжала за окно, bg темнил
+		# весь экран; теперь явный size без anchors).
+		var promo_moves: Array = []
+		for promotion: StringName in [&"queen", &"rook", &"bishop", &"knight"]:
+			var promo_move := Move.new()
+			promo_move.from = 52
+			promo_move.to = 60
+			promo_move.promotion = promotion
+			promo_moves.append(promo_move)
+		battle._board_input._open_promotion(promo_moves)
+		await _settle()
+		var promo_overlay: Control = battle._board_input._promotion_overlay
+		var board_px := Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
+		_check(promo_overlay.size == board_px, "превращение: оверлей 640×640")
+		_check(battle._board_input._promotion_bg.size == board_px, "превращение: фон 640×640 (только доска)")
+		var promo_panel: Control = promo_overlay.get_child(1).get_child(0)
+		var board_rect := Rect2(board_origin, board_px)
+		_check(board_rect.has_point(promo_panel.global_position) and board_rect.has_point(promo_panel.global_position + promo_panel.size), "превращение: панель карточек внутри доски")
+		battle._board_input._close_promotion()
 		battle._on_to_menu_pressed()
 		await _settle()
 		_check(_current_is("res://scenes/map.tscn"), "«В меню» -> map")

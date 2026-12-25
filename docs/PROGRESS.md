@@ -8,10 +8,10 @@
 - **Принято этапов:** 8 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`). M6B — ожидает приёмки (коммит `0635fa6`).
 - **Последний зелёный прогон тестов:** 2026-12-25 — `232 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
-  с `-- --full` — тоже `232 passed, 0 failed`;
+  с `-- --full` — тоже `233 passed, 0 failed`;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
   30 способностей / 11 подвигов / 11 встреч / 262 ключа локализации;
-  headless-сценарий `tests/probe_ui_nav.tscn` — 37/37 OK, 0 failures;
+  headless-сценарий `tests/probe_ui_nav.tscn` — 40/40 OK, 0 failures;
   boot-смоук `--quit-after 5` — без ошибок; CLI-симулятор M5 не перезапускался
   — слой забега в M6B не менялся).
 
@@ -818,9 +818,10 @@
 - **Грабли Godot 4.8 (новые, M6B):** AcceptDialog НЕ имеет
   `cancel_button_text` (есть у ConfirmationDialog — сигнал canceled у обоих);
   Control ВНЕ контейнеров не получает размер автоматически (явный size у
-  PieceView/BoardView); **`set_anchors_preset(FULL_RECT)` по умолчанию
-  `keep_sizes=true` — у свежего 0×0 контрола rect остаётся 0×0 (нужен явный
-  size)**; **headless: viewport по умолчанию 64×64 (проектный размер окна не
+  PieceView/BoardView); **`set_anchors_preset(FULL_RECT)` (keep_sizes=true), вызванный ВНЕ дерева,
+  раздувает rect на размер уровня (замер: 640→1280→1920 — панель карточек
+  превращения уезжала за нижний край окна, bg темнил ВЕСЬ экран); рантайм-
+  контролам — явный size без anchors (паттерн PieceView)**; **headless: viewport по умолчанию 64×64 (проектный размер окна не
   применяется) — synthetic-клики вне (64,64) доходят только до `_input`, не
   до GUI (в probe: `get_tree().root.size = Vector2i(1280, 720)`)**;
   `DisplayServer.cursor_set_shape` + CURSOR_FORBIDDEN существуют в 4.8
@@ -870,11 +871,12 @@
   test_ui_smoke сканируют tools/.
 - **Как проверено (Godot 4.8.stable.mono):**
   - `godot --headless --path . --script res://tests/run_tests.gd` →
-    `232 passed, 0 failed`, exit 0; `-- --full` — так же;
+    `233 passed, 0 failed`, exit 0; `-- --full` — так же;
   - `tools/validate_content.gd` → exit 0, 0 warnings, 262 ключа;
-  - `tests/probe_ui_nav.tscn --quit-after 240` → 37/37 OK, 0 failures
-    (новая секция: map → брифинг → «В бой» → доска → **мышь: клик-клик
-    e2->e4 + drag e7->e5 через GUI-пайплайн** → счётчик 1/50 → «В меню» → F8);
+  - `tests/probe_ui_nav.tscn --quit-after 240` → 40/40 OK, 0 failures
+    (секции: map → брифинг → «В бой» → доска → **мышь: клик-клик
+    e2->e4 + drag e7->e5 через GUI-пайплайн** → счётчик 1/50 → **превращение: оверлей/фон 640×640 + панель внутри доски**
+    → «В меню» → F8);
   - boot-смоук `--quit-after 5` — без ошибок; `tools/board_preview.tscn`
     headless — без ошибок; `tools/print_piece_art.gd` — все 12 силуэтов
     (6 фигур × 2 цвета) читаемы и симметричны;
@@ -921,6 +923,16 @@
      типизацию). `grab_focus()` вне дерева ERR_FAIL-ится — под
      `is_inside_tree()`-страховкой (тесты). Регрессия:
      `test_board_input_promotion_overlay_open` (233 теста).
+   5. **Оверлей превращения: темнеет весь экран, карточки не видно** («окно
+     где-то вне области видимости»): `_build_promotion_overlay` вызывается
+     из `_init` — ВНЕ дерева; `set_anchors_preset(FULL_RECT)` (keep_sizes=true)
+     вычисляет смещения от неизвестного родителя → offset_right/bottom = +size
+     → в дереве rect раздувается на размер каждого уровня (замер: overlay
+     1280×1280 у родителя 640×640, bg/center 1920×1920) → панель карточек
+     центрировалась в 1920×1920 и уезжала на y≈922 при окне 720 px, а bg
+     темнил ВЕСЬ экран, а не доску. Исправлено: убраны anchors у overlay/bg/
+     center — только явный size 640×640 (паттерн PieceView). probe: +3
+     раскладочные проверки (40/40).
 - **Принятые решения:** tools/ добавлен в скан валидатора и test_ui_smoke
   (правило «без русских литералов» сохраняется для отладочных сцен);
   F5–F9 реализованы в M6B (спецификация 14.4; в промпте M6B не упомянуты);

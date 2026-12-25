@@ -486,10 +486,16 @@ func _request_info() -> void:
 
 func _build_promotion_overlay() -> void:
 	_promotion_overlay = Control.new()
-	# Явный размер (см. комментарий в _init про anchors/keep_sizes).
+	# ВАЖНО: явный размер, БЕЗ anchors. _build_promotion_overlay вызывается из
+	# _init — ВНЕ дерева; set_anchors_preset(FULL_RECT) (keep_sizes=true) там
+	# вычисляет смещения от неизвестного родителя → offset_right/bottom = +size
+	# → в дереве rect раздувается на размер каждого уровня (замер: overlay
+	# 1280×1280 у родителя 640×640, bg/center 1920×1920 — панель карточек
+	# центрировалась в 1920×1920 и уезжала за нижний край окна, а bg темнил
+	# ВЕСЬ экран). Доска фиксирована 640×640 — явный size детерминирован
+	# (паттерн PieceView/BoardView/_init контроллера).
 	_promotion_overlay.custom_minimum_size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
 	_promotion_overlay.size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
-	_promotion_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_promotion_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_promotion_overlay.focus_mode = Control.FOCUS_ALL
 	_promotion_overlay.visible = false
@@ -498,7 +504,6 @@ func _build_promotion_overlay() -> void:
 	_promotion_bg = ColorRect.new()
 	_promotion_bg.color = Color(0, 0, 0, 0.45)
 	_promotion_bg.size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
-	_promotion_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_promotion_bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	# Клик ВНЕ карточек превращения отменяет ход (фигура возвращается в
 	# клетку — как Esc, 11.4). Движение мыши игнорируем (иначе оверлей
@@ -510,7 +515,6 @@ func _build_promotion_overlay() -> void:
 	var center := CenterContainer.new()
 	center.custom_minimum_size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
 	center.size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_promotion_overlay.add_child(center)
 	var panel := UiFactory.panel()
