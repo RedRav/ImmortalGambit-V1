@@ -5,10 +5,10 @@
 ## Текущее состояние
 
 - **Следующий этап:** M6B — «Карта и бой» (`prompts/M6B_ui_map_battle.md`).
-- **Принято этапов:** 7 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`). M6A — код готов, ожидает приёмки (коммит `7c42944`).
-- **Последний зелёный прогон тестов:** 2026-12-25 — `223 passed, 0 failed`
+- **Принято этапов:** 7 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`). M6A — код готов, ожидает приёмки (коммиты `7c42944` + `8e1cf05`).
+- **Последний зелёный прогон тестов:** 2026-12-25 — `226 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
-  с `-- --full` — тоже `223 passed, 0 failed`, включая perft глубины 4;
+  с `-- --full` — тоже `226 passed, 0 failed`, включая perft глубины 4;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
   30 способностей / 11 подвигов / 11 встреч / 208 ключей локализации;
   headless-сценарий `tests/probe_ui_nav.tscn` — 20/20 OK; CLI-симулятор M5
@@ -25,7 +25,7 @@
 | M3B | `prompts/M3B_progression_encounters.md` | принят | `be19e0f` | Прогрессия (XpSystem, DraftService), 11 встреч акта I (данные+валидация), +34 теста |
 | M4 | `prompts/M4_ai.md` | принят | `75311c3` | ИИ: профили/evaluator/search/AIService (7.2/8.1–8.5), фикс swap-отката, 13 тестов, замеры (balance_report.md) |
 | M5 | `prompts/M5_run_layer.md` | принят | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
-| M6A | `prompts/M6A_ui_shell.md` | ожидает приёмки | `7c42944` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, +74 ключа UI_*, тесты ui_smoke (8) |
+| M6A | `prompts/M6A_ui_shell.md` | ожидает приёмки | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
 | M6B | `prompts/M6B_ui_map_battle.md` | не начат | — | — |
 | M6C | `prompts/M6C_ui_overlays_results.md` | не начат | — | — |
 | M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
@@ -688,7 +688,7 @@
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
 
-### 2026-12-25 — M6A «UI-оболочка» (ожидает приёмки, коммит `7c42944`)
+### 2026-12-25 — M6A «UI-оболочка» (ожидает приёмки, коммиты `7c42944` + `8e1cf05`)
 
 **Сделано** (по `prompts/M6A_ui_shell.md`; подробности контрактов — в разделе «Контракты» выше, подраздел M6A):
 
