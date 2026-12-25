@@ -4,15 +4,16 @@
 
 ## Текущее состояние
 
-- **Следующий этап:** M6B — «Карта и бой» (`prompts/M6B_ui_map_battle.md`).
-- **Принято этапов:** 8 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`).
-- **Последний зелёный прогон тестов:** 2026-12-25 — `226 passed, 0 failed`
+- **Следующий этап:** M6C — «Оверлеи и итоги» (`prompts/M6C_ui_overlays_results.md`).
+- **Принято этапов:** 8 (M0 — 2026-12-22, коммит `34910dd`; M1 — 2026-12-22, коммит `0fc3196`; M2 — 2026-12-23, коммит `d9a3a7b`; M3A — 2026-12-24, коммит `47c5a63`; M3B — 2026-12-24, коммит `be19e0f`; M4 — 2026-12-24, коммит `75311c3`; M5 — 2026-12-24, коммит `0bf617c`; M6A — 2026-12-25, коммиты `7c42944` + `8e1cf05`). M6B — ожидает приёмки (коммит `0635fa6`).
+- **Последний зелёный прогон тестов:** 2026-12-25 — `232 passed, 0 failed`
   (`godot --headless --path . --script res://tests/run_tests.gd`, exit 0;
-  с `-- --full` — тоже `226 passed, 0 failed`, включая perft глубины 4;
+  с `-- --full` — тоже `232 passed, 0 failed`;
   валидатор `tools/validate_content.gd` — exit 0, 0 warnings: 6 героев /
-  30 способностей / 11 подвигов / 11 встреч / 208 ключей локализации;
-  headless-сценарий `tests/probe_ui_nav.tscn` — 20/20 OK; CLI-симулятор M5
-  не перезапускался — слой забега в M6A не менялся).
+  30 способностей / 11 подвигов / 11 встреч / 262 ключа локализации;
+  headless-сценарий `tests/probe_ui_nav.tscn` — 36/36 OK, 0 failures;
+  boot-смоук `--quit-after 5` — без ошибок; CLI-симулятор M5 не перезапускался
+  — слой забега в M6B не менялся).
 
 ## Этапы
 
@@ -26,7 +27,7 @@
 | M4 | `prompts/M4_ai.md` | принят | `75311c3` | ИИ: профили/evaluator/search/AIService (7.2/8.1–8.5), фикс swap-отката, 13 тестов, замеры (balance_report.md) |
 | M5 | `prompts/M5_run_layer.md` | принят | `0bf617c` | Слой забега: RunState/карта/выбор встреч/EncounterRunner, SaveService (run.json), CLI-симулятор, 28 тестов, замеры (balance_report.md) |
 | M6A | `prompts/M6A_ui_shell.md` | принят | `7c42944`+`8e1cf05` | UI-оболочка: тема/компоненты (UiTheme/UiFactory/AbilityCard/XpBar/AssetCatalog/AbilityText), App/Settings/AudioService, меню/настройки/справка/арсенал + заглушки, бейдж «Новое» до просмотра, +74 ключа UI_*, тесты ui_smoke (8) |
-| M6B | `prompts/M6B_ui_map_battle.md` | не начат | — | — |
+| M6B | `prompts/M6B_ui_map_battle.md` | ожидает приёмки | `0635fa6` | Карта и бой: presentation-слой (BoardView/PieceView/PieceArt/DragLean/BoardInputController/BattleController-каркас), экран карты (6 этажей, узлы, герои), бой (брифинг+доска+HUD), AbilityTooltip/HeroCard, AssetCatalog.piece_texture, hotkeys F5–F9, +54 ключа UI_* (262), тесты ui_smoke +6 (232), probe +16 (36) |
 | M6C | `prompts/M6C_ui_overlays_results.md` | не начат | — | — |
 | M7 | `prompts/M7_juice_sound.md` | не начат | — | — |
 | M8 | `prompts/M8_stabilization.md` | не начат | — | — |
@@ -680,6 +681,147 @@
   только SceneTree (в сценах `get_tree().quit()`); `.uid` генерировать через
   `--import` (созданные позже скрипты его не имеют).
 
+### M6B — Карта и бой (коммит `0635fa6`)
+
+- **`presentation/piece_art.gd` (PieceArt, static):** процедурный пиксель-арт
+  фигур (12.1–12.2): `ART_SIZE=20` / `TEX_SIZE=40` (пиксель карты = блок 2×2);
+  симметричные фигуры — половины СТРОГО по 10 символов (`HALF_MAPS`, зеркалят-
+  ся кодом), конь — полные 20-символьные строки (`FULL_MAPS`, смотрит влево);
+  символы `.MSA` + автоматический контур `D` (прозрачный пиксель у тела);
+  `pixel_map(type)` / `build_image(type, white)` / `texture(type, white)`
+  (кэш); неизвестный тип — пустая карта + push_warning (без падения).
+  Палитры: белые M=#f2e8d5 S=#b9a78c A=#d9a441 D=#15121a; чёрные
+  M=#2b2630 S=#15121a A=#c44545 D=#15121a (UiTheme).
+- **`presentation/asset_catalog.gd` (AssetCatalog, ДОПОЛНЕНИЕ):**
+  `piece_path(type, white)` = `res://assets/pieces/{w,b}_{type}.png`;
+  `piece_texture(type, white)` — файл-first, нет файла → силуэт PieceArt
+  (кэш). Контракт M7: кладём PNG 40×40/48×48 по пути — замена без правок кода.
+- **`presentation/board_view.gd` (BoardView extends Control):** `BOARD_PX=640`,
+  `CELL=80`; ЧИСТЫЕ статические функции координат (0=a1…63=h8; экран y вниз,
+  (0,0)=a8): `square_to_pos` (вне доски → (-CELL,-CELL)), `square_to_rect`,
+  `pos_to_square` (hit-test, вне доски → -1); `marker_rank`/`marker_kind`
+  (приоритет маркера цели: swap > special > capture > normal — форма != цвет,
+  11.6); `render(state)` (фигуры/след последнего хода/шах короля),
+  `set_move_highlights` (точка/кольцо/ромб+иконка/две стрелки),
+  `set_selected_square` (золотая рамка + подъём 6px), `set_hover_square`,
+  `set_focus_square`, `flash_invalid` (красная вспышка), `piece_view_at(uid)`;
+  координаты a–h/1–8 — Label-узлы (не draw_string), видимость из
+  `Settings.KEY_SHOW_COORDINATES` при render; пипсы использований — рисует
+  PieceView внизу клетки (per_piece: ленивый счётчик, нет записи = 1;
+  per_side: строгий, выдача = 1; passive — без пипсов). Рамка BOARD_FRAME
+  (#2A1F2D) рисуется СЦЕНОЙ (ColorRect (32,32) 656×656) — поле ровно в (40,40).
+- **`presentation/piece_view.gd` (PieceView extends Control):** явный размер
+  80×80 (ВНЕ контейнеров Control НЕ наследует размер автоматически!);
+  тень + основной TextureRect (Nearest, STRETCH_SCALE);
+  `set_selection_lift` / `begin_drag` / `set_drag_center` / `return_to_cell`
+  (подъём 6px / наклон / возврат; флаг `_returning` гасит конфликт lift-твина
+  и возврата).
+- **`presentation/drag_lean.gd` (DragLean, RefCounted, static — 12.4):**
+  `smooth_velocity` (lerp с alpha = 1-exp(-dt/0.05)), `offset_for`
+  (clamp(v*0.035, ±8 px)), `rotation_for` (clamp(v.x*0.00035, ±0.10 рад)),
+  `frame_values` (reduce_motion → offset/rotation = 0, 11.6). Состояние
+  (v_smooth) хранит контроллер ввода.
+- **`presentation/board_input.gd` (BoardInputController extends Control):**
+  КОНТРАКТ M6C — контроллер НЕ вызывает apply_move и НЕ мутирует GameState,
+  только сигналы: `move_requested(from, to, ability_id, promotion)`,
+  `selection_changed(from_square)`, `info_requested(piece)` (ПКМ/F1),
+  `hover_piece(uid)`. API: `setup(board)` / `set_state(state)` /
+  `set_input_enabled(bool)` / `set_interactive_color(color)` /
+  `has_selection()` / `resolve_move(from, to, ability_id, promotion) -> Move`
+  (Rules.apply_move валидирует ход среди легальных по from/to/piece_uid/
+  promotion/ability_id — реконструкция по 4 полям сигнала НЕ проходит;
+  resolve_move ищет точный Move в кэшированном списке легальных). Ввод —
+  ЕДИННЫЙ контроллер на drag-and-drop И click-click (11.4): захват (подъём,
+  scale 1.08, тень, звук pickup), наклон по DragLean, легальные клетки —
+  курсор-указатель/нелегальные — forbidden + красная вспышка, отпускание на
+  легальной → move_requested; клик-клик: выбор/смена/снятие; ПКМ/Esc — отмена;
+  клавиатура: Tab/стрелки (видимый фокус)/Enter/Esc; оверлей превращения —
+  4 фигуры (Q/R/B/N, `PROMOTION_ORDER`), клавиатура, состояние НЕ меняется до
+  выбора, Esc/клик вне — отмена; `set_interactive_color` — цвет «своей» стороны.
+  Чистые статические: `moves_to_square` / `needs_promotion_choice` /
+  `promotion_options` (предмет тестов).
+- **`presentation/battle_controller.gd` (BattleController extends Node):**
+  КАРКАС FSM 13.7 — `enum State` (BRIEFING/WAITING_INPUT/DRAGGING/
+  ANIMATING/CHECKING_OUTCOME/AI_THINKING/… по 13.7), `enter_state`, поля
+  `run_state`/`encounter_runner`/`encounter_id`/`stage_index`/`stage`/`state`,
+  заглушки методов (полная реализация + связка с EncounterRunner/AIService/
+  Profiler — M6C). Бой в M6B ходит БЕЗ контроллера: сцена применяет ходы
+  сама (resolve_move → apply_move → after_move).
+- **`ui/components/ability_tooltip.gd` (AbilityTooltip):** `show_for(record,
+  anchor)` / `hide_tooltip()` — название, тип (активная/пассивная/триггер),
+  полное описание с числами (AbilityText), остаток использований; доступ с
+  клавиатуры (focus_entered/exited).
+- **`ui/components/hero_card.gd` (HeroCard extends PanelContainer):**
+  `setup(hero_id, xp, level, abilities, tooltip, remaining = {})` — уровень
+  (`UI_HERO_LEVEL`), XP-полоса (текущий/порог XpSystem), иконки способностей
+  с тултипами, остаток per_side-способностей (remaining). Бейдж «Новое»
+  (профиль, M6A — до просмотра) ОТДЕЛЕН от бейджа черновика «Новое!» (M6C —
+  run-scoped, в RunState): не смешивать.
+- **`scenes/map.gd`:** вертикальная карта снизу вверх, 6 этажей
+  (`FLOOR_SIZES [1,3,4,4,3,1]`); внутренний класс MapCanvas (фиксированный
+  `SIZE = 440×540` — детерминированная раскладка от константы, НЕ растягивается
+  родителем): узлы — пройденный (полый + галочка), доступный (тёмное золото +
+  золотая рамка 3px), текущий (ярче + рамка TEXT + золотой треугольник-маркер),
+  будущий (тусклый); элита — радиус 17 + глаза-черепа, босс — радиус 23 +
+  корона (3 треугольника BOSS_ACCENT); рёбра — яркие золото от
+  пройденных/текущих источников, остальные тусклые; номера этажей 1–6; цвет —
+  не единственный носитель (форма/размер/символы, 11.6). Панель героев —
+  6 HeroCard из RunState.heroes; seed; «Продолжить бой» (если current_node_id);
+  «В меню» — ConfirmationDialog (забег сохраняется; AcceptDialog НЕ имеет
+  cancel_button_text); клавиатура Tab/стрелки (цикл доступных)/Enter;
+  Esc — выход (guarded при открытом диалоге); клик по доступному узлу →
+  battle с params {"node_id"} (узел НЕ отмечается до «В бой»); невалидный
+  run.json → диалог → меню; завершённый забег → констатация + «В меню».
+  F8 (debug) — перегенерация карты с тем же seed (узлы/назначения сбрасываются,
+  XP героев сохраняется).
+- **`scenes/battle.gd`:** два состояния — БРИФИНГ (имя врага, портрет-
+  плейсхолдер (чёрный король), способности врага, сгруппированные по цели
+  (all_* — группа фигур; клетка c8/d8/e8/f8 — фигура из FEN фазы), сложность
+  AI, награда XP (+бонус), «В бой»/«Назад») и БОЙ (рамка, доска 640px в
+  (40,40), верхняя полоса (встреча·фаза, очередь хода, «В меню»), правая
+  панель x≈720…1240 (528×640): имя врага + AI-профиль + способности врага +
+  6 HeroCard (скролл) + низ (Ходы N/50 — полные ходы ply/2, статус шаха/
+  повторения, «Справка»/«Пауза»), нижняя контекстная подсказка (исход > шах >
+  контекст ввода). Вход: {"node_id"} — новый узел (enter_node ТОЛЬКО на
+  «В бой» + prepare_stage(0) + save); {"resume": true}/current_node_id —
+  restore_stage (босс — с phase из battle_snapshot). Ходы M6B применяются
+  ЛОКАЛЬНО (resolve_move → Rules.apply_move → runner.after_move — XP/подвиги
+  живут; ответа ИИ нет — M6C); «Пауза» — AcceptDialog-заглушка; «Справка» →
+  help (назад — возврат в бой через last_scene). Debug F5 (+10 XP всем
+  героям + sync в run + save), F6 (пропустить бой: status=WHITE_WON; полный
+  finish_stage — M6C), F7 (оверлей: способности врага + debug-состояние).
+- **Debug-хоткеи (14.4; все под OS.is_debug_build()):** `App._unhandled_input`
+  — F9 на ЛЮБОМ экране → `ProfileService.debug_unlock_all()` (НОВЫЙ метод:
+  все подвиги + производные способности + mark_ability_new + запись файла +
+  unlocks_granted; идемпотентен; возвращает результат как evaluate_event);
+  map — F8; battle — F5/F6/F7.
+- **Локализация:** +54 ключа `UI_*` (map/battle/promotion/hero_level/
+  preview/debug), −2 заглушки (UI_STUB_MAP/UI_STUB_BATTLE) — итого 262
+  (88 + 46 ENC_ + 128 UI_*); валидатор (`ContentDB._validate_localization`)
+  И test_ui_smoke сканируют ТЕПЕРЬ И res://tools (UI_PREVIEW_*-ключи
+  board_preview); test_content.gd: счётчик 208 → 262. Динамические ключи
+  (UI_AI_*, UI_TARGET_ALL_*) — через match с literal tr() (иначе валидатор
+  не видит и даёт «лишний ключ»).
+- **Тесты (группа `ui_smoke`; всего 14 в файле, 232 в проекте):** +6 —
+  координаты доски (round-trip всех 64 клеток, углы, вне доски → -1),
+  приоритет маркеров, группировка превращения (порядок Q/R/B/N, микс,
+  одиночный), формулы DragLean (12.4: сглаживание/clamp ±8/±0.10/
+  reduce_motion), PieceArt (20×20, алфавит .MSA, зеркальная симметрия половин,
+  неизвестный тип), build_image 40×40 + piece_path/piece_texture (12.2).
+  `tests/probe_ui_nav.tscn` — +16 проверок (map → брифинг → узел НЕ отмечен
+  до «В бой» → «В бой» отмечает → доска → e2-e4 + e7-e5 → счётчик 1/50 →
+  «В меню» → F8 тот же seed) — всего 36, 0 failures.
+- **Грабли Godot 4.8 (новые, M6B):** AcceptDialog НЕ имеет
+  `cancel_button_text` (есть у ConfirmationDialog — сигнал canceled у обоих);
+  Control ВНЕ контейнеров не получает размер автоматически (явный size у
+  PieceView/BoardView); `DisplayServer.cursor_set_shape` + CURSOR_FORBIDDEN
+  существуют в 4.8 (пробник); половинки пиксель-арта — ровно 10 символов
+  (строка 11 → 22-символьная полная строка, ось зеркала ломается, build_image
+  молча обрезает — ассиметрия); `ply / 2` — целочисленное деление (счётчик
+  полных ходов); `var x := <Variant-цепочка>` — parse error (явный тип).
+
+
+
 ## Открытые вопросы к человеку
 
 (Спорные места, найденные Qwen; решения переносятся в `docs/DECISIONS.md` и при необходимости в `SPECIFICATION.md`.)
@@ -687,6 +829,71 @@
 ## Журнал
 
 (Записи добавляются сверху вниз по этапам: дата, этап, что сделано, как проверено, что дальше.)
+
+### 2026-12-25 — M6B «Карта и бой» (ожидает приёмки, коммит `0635fa6`)
+
+- **Что сделано:** presentation-слой доски — `PieceArt` (процедурный
+  пиксель-арт 6 силуэтов 20×20 → текстура 40×40, автоконтур, палитры 12.1),
+  `PieceView` (80×80, тень, подъём/наклон/возврат), `BoardView` (раскладка
+  11.3: доска 640px в (40,40), координаты a–h/1–8 из настроек, маркеры
+  точка/кольцо/ромб+иконка/стрелки обмена, подсветки выбора/шаха/последнего
+  хода, пипсы использований; ЧИСТЫЕ функции координат и приоритета маркеров),
+  `DragLean` (формулы 12.4), `BoardInputController` (drag-and-drop И
+  click-click И клавиатура в ОДНОМ контроллере; оверлей превращения Q/R/B/N;
+  контракт M6C — только сигналы, без apply_move; `resolve_move` — точный Move
+  из кэша легальных для `Rules.apply_move`), `BattleController` (каркас FSM
+  13.7). Компоненты `AbilityTooltip` и `HeroCard`. `AssetCatalog.piece_texture`
+  — файл-first (M7: PNG кладётся по пути без правок кода). Экран карты
+  (MapCanvas: 6 этажей снизу вверх, узлы/рёбра/маркеры, форма != цвет 11.6,
+  панель героев, seed, «Продолжить бой», выход с подтверждением + сохранением,
+  клавиатура, невалидный run.json → меню). Экран боя (брифинг со способностями
+  врага по целям → «В бой» отмечает узел → доска + HUD x≈720…1240 +
+  контекстная подсказка; ходы игрока применяются локально с live-XP/подвигами;
+  resume из battle_snapshot). Debug-хоткеи 14.4: F5 (+10 XP), F6 (пропустить
+  бой), F7 (оверлей врага + debug-состояние), F8 (перегенерация карты), F9
+  (открыть все подвиги — `ProfileService.debug_unlock_all`). Отладочная
+  сцена `tools/board_preview.tscn` (позиции: стандарт/превращение).
+  Локализация: +54 ключа UI_* (−2 заглушки; всего 262); валидатор и
+  test_ui_smoke сканируют tools/.
+- **Как проверено (Godot 4.8.stable.mono):**
+  - `godot --headless --path . --script res://tests/run_tests.gd` →
+    `232 passed, 0 failed`, exit 0; `-- --full` — так же;
+  - `tools/validate_content.gd` → exit 0, 0 warnings, 262 ключа;
+  - `tests/probe_ui_nav.tscn --quit-after 240` → 36/36 OK, 0 failures
+    (новая секция: map → брифинг → «В бой» → доска → e2-e4/e7-e5 →
+    счётчик 1/50 → «В меню» → F8);
+  - boot-смоук `--quit-after 5` — без ошибок; `tools/board_preview.tscn`
+    headless — без ошибок; `tools/print_piece_art.gd` — все 12 силуэтов
+    (6 фигур × 2 цвета) читаемы и симметричны;
+  - Ручной визуальный сценарий (окно): drag-and-drop + наклон, promotion-
+    оверлей, клавиатура/фокус, маркеры/пипсы/координаты, «показ координат»
+    в настройках, menu → map → бой — ПОДТВЕРДИТЬ ЧЕЛОВЕКОМ (headless
+    покрывает логику, не пиксели).
+- **Баги, найденные и исправленные в процессе:**
+  1. Половинки пиксель-арта: 6 строк («широкое основание» king/queen/bishop)
+     были длины 11 вместо 10 → полная строка 22 символа, ось зеркала ломалась,
+     build_image молча обрезал → ассиметрия; исправлено на 10 (тест
+     симметрии поймал).
+  2. `AcceptDialog.cancel_button_text` — свойства нет (ошибка при каждом
+     построении map) → ConfirmationDialog для выхода.
+  3. Лишние скобки в battle.gd (4 строки format-цепочек) — parse error.
+  4. Счётчик ходов: `ply/2` — полные ходы (после первого хода белых 0/50 —
+     корректно; probe проверяет 1/50 после ответа чёрных).
+- **Принятые решения:** tools/ добавлен в скан валидатора и test_ui_smoke
+  (правило «без русских литералов» сохраняется для отладочных сцен);
+  F5–F9 реализованы в M6B (спецификация 14.4; в промпте M6B не упомянуты);
+  F6 в M6B — только status=WHITE_WON (полный finish_stage с XP/подвигами/
+  черновиками — M6C); бейдж черновика «Новое!» — run-scoped (RunState),
+  НЕ смешивать с профильным «Новое» (M6A); пипсы per_piece ленивые (нет
+  записи = доступна), per_side строгие (выдача = 1); маркеры дедуплицируются
+  по клетке через marker_rank (swap > special > capture > normal);
+  координаты — Label-узлы (draw_string не даёт базовой линии шрифта);
+  рамка доски — ColorRect сцены (не BoardView).
+- **Что дальше:** M6C — «Оверлеи и итоги» (`prompts/M6C_ui_overlays_results.md`):
+  полный цикл боя (BattleController: AI-ходы, анимации, CHECKING_OUTCOME),
+  черновики/разблокировки (бейдж «Новое!» — RunState), итоги встречи/забега,
+  меню паузы, sound-слой (вызовы play_sfx уже на месте: pickup/drop/invalid),
+  vignette-pulse шаха.
 
 ### 2026-12-25 — M6A «UI-оболочка» (принят, коммиты `7c42944` + `8e1cf05`)
 
