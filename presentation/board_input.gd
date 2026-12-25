@@ -65,6 +65,13 @@ var _promotion_buttons: Array[Button] = []
 func _init() -> void:
 	focus_mode = Control.FOCUS_ALL
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	# ВАЖНО: явный размер, НЕ anchors. set_anchors_preset(FULL_RECT) по
+	# умолчанию СОХРАНЯЕТ текущий размер (keep_sizes=true) — у свежего 0×0
+	# контрола смещения становятся отрицательными и rect остаётся 0×0 (мышь
+	# не попадает; клавиатура работает через фокус). Доска фиксирована
+	# 640×640 (11.3) — размер константный (тот же паттерн, что PieceView).
+	custom_minimum_size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
+	size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
 	_build_promotion_overlay()
 
 
@@ -113,7 +120,9 @@ func set_input_enabled(enabled: bool) -> void:
 		grab_focus()
 
 
-## Интерактивный цвет (MVP: только белые; 11.4).
+## Интерактивный цвет фигур (11.4). M6B: ходят ОБЕ стороны (сцена вызывает
+## set_interactive_color(side_to_move) после каждого хода); M6C: чёрные — ИИ
+## (во время AI_THINKING цвет остаётся белым).
 func set_interactive_color(color: int) -> void:
 	_interactive_color = color
 
@@ -477,6 +486,9 @@ func _request_info() -> void:
 
 func _build_promotion_overlay() -> void:
 	_promotion_overlay = Control.new()
+	# Явный размер (см. комментарий в _init про anchors/keep_sizes).
+	_promotion_overlay.custom_minimum_size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
+	_promotion_overlay.size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
 	_promotion_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_promotion_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_promotion_overlay.focus_mode = Control.FOCUS_ALL
@@ -485,6 +497,7 @@ func _build_promotion_overlay() -> void:
 	add_child(_promotion_overlay)
 	_promotion_bg = ColorRect.new()
 	_promotion_bg.color = Color(0, 0, 0, 0.45)
+	_promotion_bg.size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
 	_promotion_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_promotion_bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	# Клик ВНЕ карточек превращения отменяет ход (фигура возвращается в
@@ -495,6 +508,8 @@ func _build_promotion_overlay() -> void:
 			_cancel_promotion())
 	_promotion_overlay.add_child(_promotion_bg)
 	var center := CenterContainer.new()
+	center.custom_minimum_size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
+	center.size = Vector2(BoardView.BOARD_PX, BoardView.BOARD_PX)
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_promotion_overlay.add_child(center)

@@ -80,11 +80,15 @@ func _build_ui() -> void:
 	top.add_theme_constant_override("separation", 16)
 	box.add_child(top)
 	var title := UiFactory.label(tr("UI_MAP_TITLE"))
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.add_theme_font_override("font", UiTheme.title_font())
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", UiTheme.GOLD)
 	top.add_child(title)
 	var seed_label := UiFactory.label(tr("UI_MAP_SEED").format({"seed": _run.seed_value}))
+	# В HBoxContainer лейбл без EXPAND получает МИНИМАЛЬНУЮ ширину; с autowrap
+	# это ~1 символ -> текст столбиком и взрыв высоты строки. Только OFF здесь.
+	seed_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	seed_label.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	seed_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(seed_label)
@@ -110,9 +114,16 @@ func _build_ui() -> void:
 	_canvas_box = body
 	var heroes_panel := UiFactory.panel()
 	body.add_child(heroes_panel)
+	# Прокрутка: 6 карточек (~620 px) не помещаются в 720p-окно рядом
+	# с холстом 540 px — вертикальный ScrollContainer (горизонталь выключена).
+	var heroes_scroll := ScrollContainer.new()
+	heroes_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	heroes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	heroes_panel.add_child(heroes_scroll)
 	var heroes_box := VBoxContainer.new()
+	heroes_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heroes_box.add_theme_constant_override("separation", 8)
-	heroes_panel.add_child(heroes_box)
+	heroes_scroll.add_child(heroes_box)
 	var heroes_title := UiFactory.label(tr("UI_MAP_HEROES"))
 	heroes_title.add_theme_color_override("font_color", UiTheme.GOLD)
 	heroes_box.add_child(heroes_title)

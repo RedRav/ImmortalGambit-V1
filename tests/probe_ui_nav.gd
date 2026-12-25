@@ -31,6 +31,11 @@ class Driver extends Node:
 		run()
 
 	func run() -> void:
+		# HEADLESS: viewport по умолчанию 64×64 (проектный размер окна не
+		# применяется) — synthetic-клики мыши вне (64,64) не доходят до GUI
+		# (доходят только до _input). Ставим размер окна явно (см. также
+		# грабли в PROGRESS.md).
+		get_tree().root.size = Vector2i(1280, 720)
 		await _settle()
 		await _step_boot_to_menu()
 		await _step_new_run()
@@ -137,12 +142,16 @@ class Driver extends Node:
 		_check(str(battle._run.nodes[node_id]["state"]) == RunState.NODE_CURRENT, "«В бой» отмечает узел")
 		_check(battle._board != null and battle._board_root != null, "доска показана")
 		_check(battle._stage != null, "стадия загружена")
-		# Ход e2-e4 через путь контроллера (resolve_move + apply_move + after_move).
-		battle._on_move_requested(12, 28, &"", &"")
-		_check(int(battle._stage.ply) == 1, "ход e2-e4 применён (ply=1)")
-		# Ответ чёрных (M6B: ходят обе стороны без AI): счётчик — полные ходы.
-		battle._on_move_requested(52, 36, &"", &"")
-		_check(int(battle._stage.ply) == 2, "ответ e7-e5 применён (ply=2)")
+		# Мышь через GUI-пайплайн (не прямой вызов): клик-клик e2 -> e4.
+		var board_origin: Vector2 = battle._board.get_global_position()
+		await _click_at(board_origin + BoardView.square_to_pos(12) + Vector2(40, 40))
+		_check(battle._board_input.has_selection(), "мышь: клик по e2 выбирает фигуру")
+		await _click_at(board_origin + BoardView.square_to_pos(28) + Vector2(40, 40))
+		_check(int(battle._stage.ply) == 1, "мышь: клик-клик e2->e4 исполнен")
+		# Мышь: drag e7 -> e5 (зажать, потянуть, отпустить; M6B: ходят обе
+		# стороны — интерактивный цвет следует за side_to_move).
+		await _drag_between(board_origin + BoardView.square_to_pos(52) + Vector2(40, 40), board_origin + BoardView.square_to_pos(36) + Vector2(40, 40))
+		_check(int(battle._stage.ply) == 2, "мышь: drag e7->e5 исполнен")
 		_check(battle._moves_label.text.contains("1/50"), "счётчик ходов: 1/50")
 		battle._on_to_menu_pressed()
 		await _settle()
@@ -171,6 +180,36 @@ class Driver extends Node:
 	func _current_is(path: String) -> bool:
 		var scene := get_tree().current_scene
 		return scene != null and scene.scene_file_path == path
+
+	# Синтетический клик (press+release) через Input.parse_input_event —
+	# путь _gui_input/_input контроллера, как у настоящей мыши.
+	func _click_at(pos: Vector2) -> void:
+		_mouse_button(pos, true)
+		await get_tree().process_frame
+		_mouse_button(pos, false)
+		await get_tree().process_frame
+
+	func _mouse_button(pos: Vector2, pressed: bool) -> void:
+		var ev := InputEventMouseButton.new()
+		ev.position = pos
+		ev.global_position = pos
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+
+	# Drag: зажать, несколько шагов мыши (порог захвата + сглаживание 12.4),
+	# отпустить на цели.
+	func _drag_between(from: Vector2, to: Vector2) -> void:
+		_mouse_button(from, true)
+		await get_tree().process_frame
+		for t: float in [0.25, 0.5, 0.75, 1.0]:
+			var ev := InputEventMouseMotion.new()
+			ev.position = from.lerp(to, t)
+			ev.global_position = ev.position
+			Input.parse_input_event(ev)
+			await get_tree().process_frame
+		_mouse_button(to, false)
+		await get_tree().process_frame
 
 	func _count_type(node: Node, type_name: String) -> int:
 		var count := 0

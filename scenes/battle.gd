@@ -314,6 +314,7 @@ func _show_board() -> void:
 	_board.add_child(_board_input)
 	_board_input.setup(_board)
 	_board_input.set_state(_stage)
+	_board_input.set_interactive_color(_stage.side_to_move)
 	_board_input.move_requested.connect(_on_move_requested)
 	_board_input.selection_changed.connect(_on_selection_changed)
 	_board_input.set_input_enabled(true)
@@ -342,6 +343,9 @@ func _build_hud() -> void:
 	if not phase.is_empty():
 		phase_text += " · " + tr(str(phase.get("name_key", "")))
 	var phase_label := UiFactory.label(phase_text)
+	# В HBox-строке autowrap сжимает лейбл до ~1 символа (столбик + взрыв
+	# высоты) — см. комментарий в map.gd.
+	phase_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	phase_label.add_theme_color_override("font_color", UiTheme.GOLD)
 	phase_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(phase_label)
@@ -349,6 +353,7 @@ func _build_hud() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 	_turn_label = UiFactory.label("")
+	_turn_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_turn_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_turn_label)
 	var menu_button := UiFactory.button(tr("UI_TO_MENU"), "ui_back")
@@ -389,9 +394,11 @@ func _build_hud() -> void:
 	bottom.add_theme_constant_override("separation", 16)
 	vbox.add_child(bottom)
 	_moves_label = UiFactory.label("")
+	_moves_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_moves_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bottom.add_child(_moves_label)
 	_status_label = UiFactory.label("")
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_status_label.add_theme_color_override("font_color", UiTheme.DANGER)
 	_status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bottom.add_child(_status_label)
@@ -531,6 +538,8 @@ func _on_move_requested(from: int, to: int, ability_id: StringName, promotion: S
 	_runner.after_move(_run, _stage, result["events"])
 	_board.render(_stage)
 	_board_input.set_state(_stage)
+	# M6B: ходят обе стороны без ИИ — интерактивный цвет = сторона хода.
+	_board_input.set_interactive_color(_stage.side_to_move)
 	if _battle_controller != null:
 		_battle_controller.stage = _stage
 	_refresh_hud()
