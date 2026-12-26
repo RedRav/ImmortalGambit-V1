@@ -55,7 +55,10 @@ static func body_font() -> Font:
 
 
 static func _load_font(path: String) -> Font:
-	if FileAccess.file_exists(path):
+	# M8 (экспорт): ResourceLoader.exists вместо FileAccess.file_exists — в
+	# упакованной сборке TTF подменяется импортированным FontFile (+ remap);
+	# FileAccess.file_exists remap-ы не видит (шрифт «не найден» -> fallback).
+	if ResourceLoader.exists(path):
 		var font := load(path) as Font
 		if font != null:
 			return font

@@ -18,7 +18,11 @@ static func texture_for(path: String, placeholder_color: Color) -> Texture2D:
 	if _texture_cache.has(cache_key):
 		return _texture_cache[cache_key]
 	var texture: Texture2D = null
-	if not path.is_empty() and FileAccess.file_exists(path):
+	# M8 (экспорт): ResourceLoader.exists вместо FileAccess.file_exists — в
+	# упакованной сборке Godot подменяет исходники импортированными ресурсами
+	# (+ remap-таблица); FileAccess.file_exists remap-ы НЕ видит (PNG->ctex),
+	# ResourceLoader.exists — видит.
+	if not path.is_empty() and ResourceLoader.exists(path):
 		var loaded: Variant = load(path)
 		if loaded is Texture2D:
 			texture = loaded as Texture2D
@@ -42,7 +46,7 @@ static func piece_texture(type: StringName, white: bool) -> Texture2D:
 	if _texture_cache.has(cache_key):
 		return _texture_cache[cache_key] as Texture2D
 	var texture: Texture2D = null
-	if FileAccess.file_exists(path):
+	if ResourceLoader.exists(path):  # M8: remap-ы экспорта (см. texture_for)
 		var loaded: Variant = load(path)
 		if loaded is Texture2D:
 			texture = loaded as Texture2D
@@ -111,7 +115,7 @@ static func ui_texture(name: String) -> Texture2D:
 ## Загрузка текстуры по пути; нет файла/не Texture2D -> null (без плачущего
 ## плейсхолдера — вызывающая сторона сама решает, чем заменить).
 static func _load_texture(path: String) -> Texture2D:
-	if path.is_empty() or not FileAccess.file_exists(path):
+	if path.is_empty() or not ResourceLoader.exists(path):  # M8: remap-ы экспорта
 		return null
 	var cache_key := "load|" + path
 	if _texture_cache.has(cache_key):

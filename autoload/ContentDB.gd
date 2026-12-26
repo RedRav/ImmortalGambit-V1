@@ -354,7 +354,10 @@ func _load_localization(path: String) -> void:
 		return
 	var text := file.get_as_text()
 	file.close()
-	if text.begins_with("\ufeff"):
+	# M8 (экспорт): сравнение по кодовой точке — литерал "\ufeff" в упакованной
+	# сборке Godot 4.8 компилируется в пустую строку (ContentDB._parse_json);
+	# иначе substr(1) срезал первый символ заголовка ('k' в 'keys,ru').
+	if text.length() > 0 and text.unicode_at(0) == 0xFEFF:
 		text = text.substr(1)
 	var lines := text.split("\n")
 	if lines.is_empty():
@@ -397,7 +400,11 @@ func _parse_json(path: String) -> Variant:
 		return null
 	var text := file.get_as_text()
 	file.close()
-	if text.begins_with("\ufeff"):
+	# M8 (экспорт): сравнение по КОДОВОЙ ТОЧКЕ, не литералом "\ufeff" — в
+	# упакованной сборке Godot 4.8 литерал "\ufeff" компилируется в ПУСТУЮ
+	# строку (bom_check=true для любого текста -> substr(1) срезал первую
+	# символ -> JSON «Expected 'EOF'»). В проекте литерал цел (len=1).
+	if text.length() > 0 and text.unicode_at(0) == 0xFEFF:
 		text = text.substr(1)
 	var json := JSON.new()
 	var parse_error := json.parse(text)

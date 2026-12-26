@@ -66,7 +66,9 @@ func load_run() -> RunState:
 		return null
 	var text := file.get_as_text()
 	file.close()
-	if text.begins_with("\ufeff"):
+	# M8 (экспорт): сравнение по кодовой точке — литерал "\ufeff" в упакованной
+	# сборке Godot 4.8 компилируется в пустую строку (ContentDB._parse_json).
+	if text.length() > 0 and text.unicode_at(0) == 0xFEFF:
 		text = text.substr(1)
 	var json := JSON.new()
 	var parse_error := json.parse(text)

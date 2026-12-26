@@ -187,7 +187,9 @@ func _load_sfx_file(sfx_id: String) -> AudioStreamWAV:
 	var path := SFX_DIR + sfx_id + ".wav"
 	if _stream_cache.has(path):
 		return _stream_cache[path] as AudioStreamWAV
-	if not FileAccess.file_exists(path):
+	# M8 (экспорт): ResourceLoader.exists — WAV подменяется AudioStreamWAV-
+	# ресурсом (+ remap) в упакованной сборке; FileAccess.file_exists слеп.
+	if not ResourceLoader.exists(path):
 		return null
 	var loaded: Variant = load(path)
 	if loaded is AudioStreamWAV:
@@ -309,7 +311,8 @@ func _load_music_stream(track: String) -> AudioStreamWAV:
 		if cached is AudioStreamWAV:
 			return cached as AudioStreamWAV
 		return null
-	if not FileAccess.file_exists(path):
+	# M8 (экспорт): ResourceLoader.exists — см. _load_sfx_file.
+	if not ResourceLoader.exists(path):
 		return null
 	var loaded: Variant = load(path)
 	if loaded is AudioStreamWAV:
@@ -366,10 +369,11 @@ func current_music() -> String:
 
 
 ## Есть ли файл SFX (файл ИЛИ варианты семьи — для тестов 12.2/12.5).
+## M8: ResourceLoader.exists — видит remap-ы упакованной сборки.
 func has_sfx(sfx_id: String) -> bool:
 	if VARIANT_FAMILIES.has(sfx_id):
 		for suffix in ["1", "2", "3"]:
-			if FileAccess.file_exists(SFX_DIR + sfx_id + "_" + suffix + ".wav"):
+			if ResourceLoader.exists(SFX_DIR + sfx_id + "_" + suffix + ".wav"):
 				return true
 		return false
-	return FileAccess.file_exists(SFX_DIR + sfx_id + ".wav")
+	return ResourceLoader.exists(SFX_DIR + sfx_id + ".wav")
