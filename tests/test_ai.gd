@@ -119,9 +119,19 @@ func test_profiles_match_spec() -> void:
 	var expected := {
 		&"recruit": {"max_depth": 1, "iterative": false, "quiescence": 0, "node_budget": 3000, "margin_cp": 80, "noise_max": 10},
 		&"regular": {"max_depth": 2, "iterative": false, "quiescence": 4, "node_budget": 25000, "margin_cp": 15, "noise_max": 10},
-		&"veteran": {"max_depth": 2, "iterative": false, "quiescence": 6, "node_budget": 40000, "margin_cp": 0, "noise_max": 0},
+		# M8: veteran iterative true + глубина 3 — баланс-подстройка
+		# (balance_report M8): уровень 2 не завершался в позициях боя
+		# (потолок ~17-20% даже против «чистого» босса — диагностика с пустыми
+		# enemy_upgrades); итеративные уровни 1..3 дают конвертацию эндшпилей
+		# как у elite (35% vs 0-5% при глубине 2).
+		&"veteran": {"max_depth": 3, "iterative": true, "quiescence": 6, "node_budget": 40000, "margin_cp": 0, "noise_max": 0},
 		&"elite": {"max_depth": 3, "iterative": true, "quiescence": 6, "node_budget": 80000, "margin_cp": 0, "noise_max": 0},
-		&"boss": {"max_depth": 3, "iterative": true, "quiescence": 8, "node_budget": 150000, "margin_cp": 0, "noise_max": 0},
+		# M8: босс ослаблен двумя замерами (balance_report M8.5, финал после
+		# 7 раундов): quiescence 8->2 (в бою обе стороны ~глубина 1+q;
+		# кривая q8~15/q2~30/q1~10/q0~95 — q2 лучшая точка, рычаг исчерпан),
+		# бюджет 150k->800 (7.2 «основное ограничение — бюджет узлов»; 150k
+		# был МЁРТВ — таймер раньше; попытка 400+margin15 — промах шага 7).
+		&"boss": {"max_depth": 3, "iterative": true, "quiescence": 2, "node_budget": 800, "margin_cp": 0, "noise_max": 0},
 	}
 	for name in expected:
 		var params := AIProfiles.params_for(name)

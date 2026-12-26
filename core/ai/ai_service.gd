@@ -16,7 +16,7 @@ signal move_ready(result: Dictionary)
 var _busy := false
 var _task_id := -1
 var _result: Dictionary = {}
-## Флаг отмены (общий с поиском: проверяется каждые CHECK_INTERVAL узлов).
+## Флаг отмены (общий с поиском: проверяется каждый узел — M8).
 ## Dictionary — мутабельная ссылка, передаётся в поток как есть.
 var _cancel := {"value": false}
 var _debug := OS.is_debug_build()
@@ -89,7 +89,7 @@ func is_busy() -> bool:
 
 
 ## Отмена поиска (выход из боя/закрытие — 8.4): флаг проверяется поиском
-## каждые CHECK_INTERVAL узлов; возвращается лучший ход последнего полного уровня.
+## каждый узел (M8); возвращается лучший ход последнего полного уровня.
 func cancel() -> void:
 	_cancel["value"] = true
 

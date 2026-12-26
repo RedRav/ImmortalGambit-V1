@@ -20,8 +20,6 @@ const C := preload("res://core/rules/constants.gd")
 
 const INF_SCORE := 1000000
 const MATE_BASE := 100000
-## Аварийный таймер и отмена проверяются каждые N узлов (8.3 п.5).
-const CHECK_INTERVAL := 256
 
 
 ## Поиск лучшего хода. Возвращает {move, eval, depth, completed_depth, nodes,
@@ -95,9 +93,18 @@ static func find_best_move(state: GameState, params: Dictionary, rng_seed: int, 
 		var usable := false
 		if not stopped_mid:
 			usable = true
-		elif not iterative and not cur_moves.is_empty():
-			# Фиксированная глубина: частичный уровень лучше, чем ничего.
-			usable = true
+		elif not cur_moves.is_empty():
+			if not iterative:
+				# Фиксированная глубина: частичный уровень лучше, чем ничего.
+				usable = true
+			elif level_moves.is_empty():
+				# Итеративное углубление (M8): ни одного завершённого уровня —
+				# таймер/бюджет оборвал уровень 1. Частичный уровень лучше
+				# fallback «первый легальный»: в тяжёлых позициях обе стороны
+				# воспроизводили первый легальный -> детерминированный цикл ->
+				# повтор позиции (elite vs boss: repetition за 23 ply, 0/20
+				# побед при margin/noise 0 — balance_report M8).
+				usable = true
 		if usable:
 			level_moves = cur_moves
 			level_scores = cur_scores
@@ -156,11 +163,15 @@ static func _node(state: GameState, depth: int, q_left: int, alpha: int, beta: i
 	var nodes: int = int(ctx["nodes"])
 	if nodes >= int(ctx["node_limit"]):
 		ctx["stopped"] = true
-	elif (nodes % CHECK_INTERVAL) == 0:
-		if bool((ctx["cancel_flag"] as Dictionary).get("value", false)):
-			ctx["stopped"] = true
-		elif int(ctx["timer_ms"]) > 0 and Time.get_ticks_msec() >= int(ctx["deadline_ms"]):
-			ctx["stopped"] = true
+	# M8 (8.3 п.5 / 15.7): отмена/аварийный таймер — ПРОВЕРКА КАЖДЫЙ узел
+	# (было: каждые 256). Бенч Time.get_ticks_msec = 0.081 мкс/вызов —
+	# overhead ≤0.3% даже в быстрых позициях; гранулярность 256 давала
+	# overshoot таймера до ~2.5× в тяжёлых позициях со способностями
+	# (~12 мс/узел: 2400–3687 мс при пределе 1500 мс) — balance_report M8.
+	elif bool((ctx["cancel_flag"] as Dictionary).get("value", false)):
+		ctx["stopped"] = true
+	elif int(ctx["timer_ms"]) > 0 and Time.get_ticks_msec() >= int(ctx["deadline_ms"]):
+		ctx["stopped"] = true
 	if bool(ctx["stopped"]):
 		return 0
 	var side := state.side_to_move
