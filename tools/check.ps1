@@ -1,6 +1,6 @@
 # tools/check.ps1
-# РџРѕР»РЅС‹Р№ РЅР°Р±РѕСЂ РїСЂРѕРІРµСЂРєРё (SPECIFICATION.md 15.1): headless-Р·Р°РіСЂСѓР·РєР° РїСЂРѕРµРєС‚Р°,
-# РІР°Р»РёРґР°С†РёСЏ РєРѕРЅС‚РµРЅС‚Р°, РІСЃРµ С‚РµСЃС‚С‹, СЃРёРјСѓР»СЏС†РёСЏ 20 Р·Р°Р±РµРіРѕРІ (РЅРѕРІС‹Р№ РїСЂРѕС„РёР»СЊ, random).
+# Полный набор проверки (SPECIFICATION.md 15.1): headless-загрузка проекта,
+# валидация контента, все тесты, симуляция 20 забегов (новый профиль, random).
 # Usage (from the project root): powershell -ExecutionPolicy Bypass -File tools/check.ps1
 # Optional: set $env:GODOT to a custom Godot executable path.
 $godot = if ($env:GODOT) { $env:GODOT } else { 'godot' }
