@@ -224,7 +224,8 @@ func _build_reset_dialogs() -> void:
 	_reset_hint.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
 	input_box.add_child(_reset_hint)
 	_reset_input = LineEdit.new()
-	_reset_input.placeholder_text = "СБРОС"
+	# Слово подтверждения — ключ локализации (16.5: нет русских строк в коде).
+	_reset_input.placeholder_text = tr("UI_RESET_CONFIRM_WORD")
 	_reset_input.focus_mode = Control.FOCUS_ALL
 	input_box.add_child(_reset_input)
 	var input_buttons := HBoxContainer.new()
@@ -254,7 +255,7 @@ func _show_reset_input() -> void:
 
 
 func _on_reset_confirmed() -> void:
-	if _reset_input.text.strip_edges().to_upper() != "СБРОС":
+	if _reset_input.text.strip_edges().to_upper() != tr("UI_RESET_CONFIRM_WORD"):
 		_reset_hint.add_theme_color_override("font_color", UiTheme.DANGER)
 		_reset_input.grab_focus()
 		return
