@@ -495,6 +495,23 @@ func test_sim_fast_full_profile() -> void:
 	# отсутствие ошибок и завершённость (победы — предмет balance_report).
 
 
+## strong-политика (M8): белые — Search veteran (детерминирован), черновики/
+## узлы — как greedy. Быстрый режим (FAST_AI): завершённость + детерминизм
+## (тот же seed -> тот же результат; «одинаковый seed + ходы + выбор карточек
+## -> одинаковый забег», 15.6/M8).
+func test_sim_strong_policy() -> void:
+	var content := _real_content()
+	var profile : Variant = _make_profile(content, "sim3")
+	var save : Variant = _make_save("sim3")
+	var sim := RunSimulator.new(content, profile, save, FAST_AI)
+	var result: Dictionary = sim.simulate_run(404, "strong")
+	assert_eq((result["errors"] as Array).size(), 0, "ошибок нет: %s" % str(result["errors"]))
+	assert_ne(str(result["finish_result"]), "", "забег завершён")
+	profile.reset_profile()
+	var result2: Dictionary = sim.simulate_run(404, "strong")
+	assert_eq(str(result2), str(result), "детерминизм strong-политики")
+
+
 func test_sim_full_runs() -> void:
 	if not full_run:
 		return
@@ -527,6 +544,50 @@ func test_real_user_files_untouched() -> void:
 	assert_eq((result["errors"] as Array).size(), 0, "ошибок нет")
 	assert_eq(_read_file_if_exists("user://profile.json"), profile_before, "profile.json не тронут")
 	assert_eq(_read_file_if_exists("user://run.json"), run_before, "run.json не тронут")
+
+
+## M8 (15.6): фикстура tests/fixtures/midrun_white.json валидна относительно
+## контента: 6 героев × ровно 2 СТАРТОВЕ способности (unlocked_by_default,
+## принадлежат герою), уровень 3 (xp=16 — порог 0/6/16/30). Фикстуру использует
+## tools/balance_boss.gd (балансовый прогон босса); тест защищает от дрейфа
+## данных (переименование/смена unlocked_by_default способностей).
+func test_midrun_fixture_valid() -> void:
+	var content := _real_content()
+	var text := FileAccess.get_file_as_string("res://tests/fixtures/midrun_white.json")
+	assert_false(text.is_empty(), "фикстура загружается")
+	if text.is_empty():
+		return
+	var fixture: Variant = JSON.parse_string(text)
+	assert_true(fixture is Dictionary, "фикстура — JSON-объект")
+	if not (fixture is Dictionary):
+		return
+	var data: Dictionary = fixture
+	assert_eq(int(data.get("level", 0)), 3, "уровень 3")
+	assert_eq(int(data.get("xp", -1)), 16, "xp=16 (порог уровня 3: 0/6/16/30)")
+	var heroes: Variant = data.get("heroes", null)
+	assert_true(heroes is Dictionary, "heroes — объект")
+	if not (heroes is Dictionary):
+		return
+	var by_id := {}
+	for entry in content.get("abilities", []):
+		if entry is Dictionary:
+			by_id[StringName(str((entry as Dictionary).get("id", "")))] = entry
+	for hero_key in ["king", "queen", "rook", "bishop", "knight", "pawn"]:
+		var list: Variant = (heroes as Dictionary).get(hero_key, null)
+		assert_true(list is Array and (list as Array).size() == 2,
+			"герой '%s': ровно 2 способности" % hero_key)
+		if not (list is Array):
+			continue
+		for ability_id in (list as Array):
+			var id := StringName(str(ability_id))
+			assert_true(by_id.has(id), "способность '%s' существует" % str(id))
+			if not by_id.has(id):
+				continue
+			var record: Dictionary = by_id[id]
+			assert_eq(str(record.get("hero", "")), hero_key,
+				"'%s' принадлежит герою '%s'" % [str(id), hero_key])
+			assert_true(bool(record.get("unlocked_by_default", false)),
+				"'%s' стартовая (unlocked_by_default)" % str(id))
 
 
 # ============================================================================

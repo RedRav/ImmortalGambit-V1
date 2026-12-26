@@ -5,13 +5,17 @@
 # Аргументы (после --):
 #   --seeds=a..b          — семена a..b (включительно);
 #   --seeds=N             — N забегов, семена 1..N;
-#   --policy=random|greedy — политика белых (по умолчанию random);
+#   --policy=random|greedy|strong — политика белых (по умолчанию random);
+#                           strong (M8): белые — Search veteran (сильная
+#                           сторона для наблюдений «забег проходим», 15.6);
 #   --profile=new|full    — профиль: новый (18 способностей) или все подвиги
 #                           открыты (полный пул черновиков); по умолчанию new;
 #   --sandbox             — песочница (по умолчанию): user://test_sim_* файлы;
 #                           реальные user://run.json и profile.json НЕ
 #                           затрагиваются, временные файлы удаляются после;
-#   --no-sandbox          — реальные пути (run.json/profile.json перезаписываются).
+#   --no-sandbox          — реальные пути (run.json/profile.json перезаписываются);
+#   --tag=X               — песочница с суффиксом (test_sim_X_profile.json):
+#                           параллельные прогоны не конфликтуют за файлы.
 #
 # Код возврата: 0 — все прогоны завершились и ошибок нет; 1 — иначе
 # (ошибка прогона / забег не завершён / ошибка загрузки).
@@ -26,6 +30,8 @@ var _seeds: Array[int] = []
 var _policy := "random"
 var _profile_mode := "new"
 var _sandbox := true
+## Суффикс песочницы (--tag=X): test_sim_X_* — параллельные прогоны изолированы.
+var _tag := ""
 ## Node-экземпляры, созданные скриптом (освободить перед выходом).
 var _created: Array = []
 
@@ -96,8 +102,8 @@ func _parse_args() -> void:
 				print("ERROR: некорректный --seeds='%s'" % arg.substr("--seeds=".length()))
 		elif arg.begins_with("--policy="):
 			_policy = arg.substr("--policy=".length())
-			if _policy != "random" and _policy != "greedy":
-				print("ERROR: --policy должен быть random|greedy (получено '%s')" % _policy)
+			if _policy != "random" and _policy != "greedy" and _policy != "strong":
+				print("ERROR: --policy должен быть random|greedy|strong (получено '%s')" % _policy)
 		elif arg.begins_with("--profile="):
 			_profile_mode = arg.substr("--profile=".length())
 			if _profile_mode != "new" and _profile_mode != "full":
@@ -106,6 +112,8 @@ func _parse_args() -> void:
 			_sandbox = true
 		elif arg == "--no-sandbox":
 			_sandbox = false
+		elif arg.begins_with("--tag="):
+			_tag = arg.substr("--tag=".length())
 		else:
 			push_warning("Неизвестный аргумент проигнорирован: %s" % arg)
 
@@ -130,6 +138,15 @@ func _parse_seeds(text: String) -> Array[int]:
 # Сервисы
 # ============================================================================
 
+## Путь песочницы с --tag-суффиксом: test_sim_<tag><infix>.json (без тега —
+## исторический test_sim<infix>.json). Уборка (_cleanup) удаляет test_sim_* —
+## оба варианта покрыты.
+func _sandbox_path(base: String, infix: String) -> String:
+	if _tag.is_empty():
+		return base
+	return "user://test_sim_%s%s.json" % [_tag, infix]
+
+
 func _load_content() -> Dictionary:
 	var script := load("res://autoload/ContentDB.gd")
 	if script == null:
@@ -149,7 +166,7 @@ func _setup_profile(content: Dictionary) -> Variant:
 	var script := load("res://autoload/ProfileService.gd")
 	var profile_service: Variant = script.new()
 	_created.append(profile_service)
-	profile_service.set_profile_path_for_tests(SIM_PROFILE_PATH if _sandbox else REAL_PROFILE_PATH)
+	profile_service.set_profile_path_for_tests(_sandbox_path(SIM_PROFILE_PATH, "_profile") if _sandbox else REAL_PROFILE_PATH)
 	profile_service.set_content_for_tests(content)
 	profile_service.bootstrap()
 	if _profile_mode == "full":
@@ -165,7 +182,7 @@ func _setup_save() -> Variant:
 	var script := load("res://autoload/SaveService.gd")
 	var save_service: Variant = script.new()
 	_created.append(save_service)
-	save_service.set_run_path_for_tests(SIM_RUN_PATH if _sandbox else REAL_RUN_PATH)
+	save_service.set_run_path_for_tests(_sandbox_path(SIM_RUN_PATH, "_run") if _sandbox else REAL_RUN_PATH)
 	return save_service
 
 

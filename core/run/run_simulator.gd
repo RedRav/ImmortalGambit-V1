@@ -8,7 +8,11 @@
 # Политики (15.6):
 # - random: белые ходы/узлы/черновики — sim_rng = hash(run_seed, "sim");
 # - greedy: белые — 1-ply с полной оценкой Evaluator (см. _choose_white_move);
-#   узлы — сначала elite, затем меньший index; черновики — первая карта.
+#   узлы — сначала elite, затем меньший index; черновики — первая карта;
+# - strong (M8, наблюдение 15.6 — кандидат из отчёта M5): белые — Search с
+#   профилем veteran (детерминирован: margin/noise 0); узлы/черновики — как
+#   greedy. Сильная сторона для оценки «забег проходим» (random/greedy —
+#   дымовые тесты: 0 побед не приговор балансу — balance_report M5).
 # Сохранения (10.5): вход в узел + начало каждой стадии + после встречи +
 # итог. Детерминизм: одинаковый (seed, policy) -> одинаковый результат.
 class_name RunSimulator
@@ -81,7 +85,8 @@ func simulate_run(run_seed: int, policy: String, opts: Dictionary = {}) -> Dicti
 		var node_done := false
 		while not node_done and not run_state.is_finished():
 			while stage.status == C.STATUS_ONGOING:
-				var move := _choose_white_move(stage, policy, sim_rng)
+				var move := _choose_white_move(stage, policy, sim_rng,
+					run_state.seed_value, encounter_id)
 				if move == null:
 					_err(result, "у белых нет ходов при status=%d" % stage.status)
 					node_done = true
@@ -155,7 +160,7 @@ func simulate_run(run_seed: int, policy: String, opts: Dictionary = {}) -> Dicti
 
 ## Callable выбора черновика для EncounterRunner (5.3).
 func _make_draft_policy(policy: String, rng: RandomNumberGenerator) -> Callable:
-	if policy == "greedy":
+	if policy == "greedy" or policy == "strong":
 		return func(_hero: StringName, cards: Array) -> StringName:
 			if cards.is_empty():
 				return StringName("")
@@ -172,7 +177,7 @@ func _choose_node(run_state: RunState, policy: String, rng: RandomNumberGenerato
 	var available := run_state.get_available_nodes()
 	if available.is_empty():
 		return ""
-	if policy == "greedy":
+	if policy == "greedy" or policy == "strong":
 		var best: String = available[0]
 		var best_score := -1
 		for id in available:
@@ -191,10 +196,13 @@ func _choose_node(run_state: RunState, policy: String, rng: RandomNumberGenerato
 ## первый легальный в порядке генерации (детерминированно). Capture-greed из
 ## первого наброска заменён: «первый легальный» без взятий гонял коня b1 по
 ## кругу (забеги застревали на первом узле). random — sim_rng по легальным.
-func _choose_white_move(stage: GameState, policy: String, rng: RandomNumberGenerator) -> Move:
+func _choose_white_move(stage: GameState, policy: String, rng: RandomNumberGenerator,
+		run_seed: int = 0, encounter_id: String = "") -> Move:
 	var legal := Rules.get_legal_moves(stage)
 	if legal.is_empty():
 		return null
+	if policy == "strong":
+		return _strong_move(stage, run_seed, encounter_id)
 	if policy == "greedy":
 		var best: Move = legal[0]
 		var best_score := -1000000  # ниже -MATE_SCORE: первый кандидат всегда побеждает.
@@ -213,6 +221,30 @@ func _choose_white_move(stage: GameState, policy: String, rng: RandomNumberGener
 				best = move
 		return best
 	return legal[rng.randi_range(0, legal.size() - 1)]
+
+
+## Ход белых strong-политики (M8): Search с профилем veteran (итеративные
+## уровни 1..3, quiescence 6, бюджет 40k, margin/noise 0 — детерминирован;
+## глубина 3 — баланс-подстройка M8, balance_report), лимит: override
+## (0 — выкл), иначе дефолт 1500 мс. rng_seed = hash(run_seed|ai_white) — тот
+## же домен, что у tools/balance_boss.gd. Null — нет легальных ходов.
+func _strong_move(stage: GameState, run_seed: int, encounter_id: String) -> Move:
+	var params := AIProfiles.params_for(&"veteran")
+	params.merge(_ai_params_override, true)
+	var time_limit := AIProfiles.DEFAULT_TIME_LIMIT_MS
+	if _ai_params_override.has("time_limit_ms"):
+		time_limit = int(_ai_params_override["time_limit_ms"])
+	var search := Search.find_best_move(stage, params,
+		hash("%d|%s" % [run_seed, "ai_white"]),
+		{"encounter_id": encounter_id, "time_limit_ms": time_limit})
+	var move: Move = search.get("move")
+	if move == null:
+		var legal := Rules.get_legal_moves(stage)
+		if legal.is_empty():
+			return null
+		push_warning("RunSimulator: strong-поиск без хода — fallback на первый легальный")
+		return legal[0]
+	return move
 
 
 ## Ход чёрных (Search; 8.x): params_for(ai_profile) + overrides; ai_seed =

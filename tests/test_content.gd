@@ -79,7 +79,9 @@ func test_real_data_validates() -> void:
 	assert_eq(db.abilities.size(), 30, "30 способностей")
 	assert_eq(db.achievements.size(), 11, "11 подвигов")
 	assert_eq(db.encounters.size(), 11, "11 встреч (8 regular + 2 elite + 1 boss)")
-	assert_eq(db.localization.size(), 286, "286 ключей локализации (88 + 46 ENC_ + 152 UI_*)")
+	# M8: +UI_RESET_CONFIRM_WORD (слово подтверждения сброса — ключ вместо
+	# русской строки в settings.gd, 16.5).
+	assert_eq(db.localization.size(), 287, "287 ключей локализации (88 + 46 ENC_ + 153 UI_*)")
 	# Контракт get_content() для core/:
 	var content = db.get_content()
 	assert_eq((content["abilities"] as Array).size(), 30, "контент.abilities — массив каталога")

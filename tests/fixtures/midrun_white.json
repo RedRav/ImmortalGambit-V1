@@ -1,0 +1,13 @@
+{
+  "comment": "M8 (SPECIFICATION.md 15.6): фикстура «белые mid-run» для балансного прогона босса (tools/balance_boss.gd). Все герои 3-го уровня (xp=16 — порог уровней 0/6/16/30), по 2 СТАРТОВЕ способности на героя (unlocked_by_default=true в abilities.json; 18 стартовых = 3 на героя). Набор ФИКСИРОВАН и не меняется во время прогона; черновики игрока в прогоне пропускаются (pick-policy — пустой выбор). Обоснование набора: по герою — тактическая активная способность + пассивка боевой силы (у пешек стартов все три — пассивки: форсированный марш + фаланга; queen_harvest/pawn_veterans — XP-пассивки, в одиночном бою босса не важны).",
+  "level": 3,
+  "xp": 16,
+  "heroes": {
+    "king": ["king_double_step", "king_knight_escort"],
+    "queen": ["queen_knight_star", "queen_inspiration"],
+    "rook": ["rook_ram", "rook_siege"],
+    "bishop": ["bishop_glide", "bishop_duelist"],
+    "knight": ["knight_gambit", "knight_raider"],
+    "pawn": ["pawn_forced_march", "pawn_phalanx"]
+  }
+}
